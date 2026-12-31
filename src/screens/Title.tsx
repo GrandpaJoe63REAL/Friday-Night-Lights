@@ -39,14 +39,14 @@ export function Title() {
     <div className="title"><Stadium />
       <div className="in">
         <div><h1>Friday<br />Night Lights</h1><p className="lead" style={{ marginTop: 14 }}>Take over a high school football program. Recruit the kids down the street, hire a staff, call the big plays, and build something the town talks about for years.</p></div>
-        <form className="panel gap" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); start(); }}>
+        <div className="panel gap" style={{ gap: 16 }}>{/* Not a form: sandboxed pages block form submits. */}
           <div className="modes" role="radiogroup" aria-label="Program">{MODES.map((m) => <button type="button" role="radio" aria-checked={mode === m.id} key={m.id} className={`opt${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}><b>{m.name}</b><span>{m.desc}</span></button>)}</div>
           <div className="modes" role="radiogroup" aria-label="Coaching style">{ARCHETYPES.HC.map((a) => <button type="button" role="radio" aria-checked={arch === a.name} key={a.name} className={`opt${arch === a.name ? ' on' : ''}`} onClick={() => setArch(a.name)}><b>{a.name}</b><span>{a.desc}</span></button>)}</div>
-          <div className="row"><label className="row"><b className="b">Coach name</b><input id="coach" type="text" maxLength={28} placeholder="Sam Holloway" value={coach} onChange={(e) => setCoach(e.target.value)} /></label>
-            <button className="btn go" disabled={busy}>{busy ? 'Building the league' : 'Take the job'}</button><button type="button" className="btn" onClick={() => setAdv(!adv)} aria-expanded={adv}>Difficulty</button>
+          <div className="row"><label className="row"><b className="b">Coach name</b><input id="coach" type="text" maxLength={28} placeholder="Sam Holloway" value={coach} onChange={(e) => setCoach(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !busy) start(); }} /></label>
+            <button type="button" className="btn go" disabled={busy} onClick={start}>{busy ? 'Building the league' : 'Take the job'}</button><button type="button" className="btn" onClick={() => setAdv(!adv)} aria-expanded={adv}>Difficulty</button>
             <label className="btn">Load a save<input type="file" accept=".json,application/json" hidden onChange={(e) => void load(e.target.files?.[0])} /></label></div>
           {adv && <SliderSet v={sl} set={setSl} />}
-        </form>
+        </div>
       </div>
     </div>
   );
