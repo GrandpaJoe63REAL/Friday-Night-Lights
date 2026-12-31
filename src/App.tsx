@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbox as InboxIcon, Lightbulb, ListOrdered, Menu, Megaphone, Settings, Shirt, Trophy, UserCog, Users } from 'lucide-react';
 import { boot, dropGame, go, kickoff, act, openBox, openPlayer, useUI, type Route } from './store';
 import { me, record } from './engine/core';
@@ -19,6 +19,8 @@ import { GameScreen } from './screens/GameDay';
 import { OptionsScreen } from './screens/Options';
 import { TipsScreen } from './screens/Tips';
 import { TipCard } from './ui/TipCard';
+import { Chapter, Party } from './ui/Overlays';
+import { loadMotion } from './ui/motion';
 
 const NAV: ([Route, string, typeof Home] | null)[] = [
   ['home', 'Office', Home], ['inbox', 'Inbox', InboxIcon], null,
@@ -53,14 +55,14 @@ function PlayButton({ L, live }: { L: League; live: boolean }) {
 
 export function App() {
   const ui = useUI(); const { L } = ui; const [menu, setMenu] = useState(false);
-  useEffect(() => { void boot(); let t = null; try { t = localStorage.getItem('fnl-theme'); } catch { /* storage can be blocked */ } if (t) document.documentElement.dataset.theme = t; }, []);
+  useEffect(() => { loadMotion(); void boot(); let t = null; try { t = localStorage.getItem('fnl-theme'); } catch { /* storage can be blocked */ } if (t) document.documentElement.dataset.theme = t; }, []);
   useEffect(() => setMenu(false), [ui.route]);
   if (!ui.ready) return null;
   if (!L) return <><Title />{ui.toast && <div className="toast" role="status">{ui.toast.text}</div>}</>;
   const t = me(L); const inbox = openMsgs(L).length; const at = PHASES.findIndex(([p]) => p === L.phase); const route = ui.route === 'game' && !ui.live ? 'home' : ui.route;
   const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen, tips: TipsScreen }[route];
   return (
-    <div className="shell">
+    <div className="shell" style={{ '--team': t.c1, '--team2': t.c2 } as CSSProperties}>
       {menu && <div className="veil" style={{ zIndex: 45 }} onClick={() => setMenu(false)} />}
       <aside className={`side${menu ? ' open' : ''}`}>
         <div className="id"><Badge t={t} s={46} /><div><b>{t.town} {t.mascot}</b><span>Coach {L.coachName.split(' ').slice(-1)[0]}, {record(t)}</span></div></div>
@@ -76,7 +78,8 @@ export function App() {
       </main>
       {ui.box !== null && <BoxModal id={ui.box} onClose={() => openBox(null)} />}
       {ui.player !== null && <PlayerModal id={ui.player} onClose={() => openPlayer(null)} />}
-      {ui.toast && <div className="toast" role="status">{ui.toast.text}</div>}
+      <Chapter L={L} /><Party L={L} />
+      {ui.toast && <div className="toast" role="status" key={ui.toast.id}>{ui.toast.text}</div>}
     </div>
   );
 }

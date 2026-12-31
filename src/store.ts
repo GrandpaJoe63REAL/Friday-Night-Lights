@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react';
 import { SAVE_VERSION, finishWeek, startUserGame } from './engine/season';
+import { programLevel } from './engine/core';
 import type { GameSim } from './engine/sim';
 import type { League } from './engine/types';
 
 export const ROUTES = ['home', 'inbox', 'roster', 'depth', 'gameplan', 'recruiting', 'staff', 'program', 'schedule', 'standings', 'stats', 'history', 'team', 'game', 'options', 'tips'] as const;
 export type Route = (typeof ROUTES)[number];
-interface UI { L: League | null; live: GameSim | null; route: Route; player: number | null; team: number; box: number | null; toast: { id: number; text: string } | null; ready: boolean; saveOk: boolean; v: number }
+interface UI { L: League | null; live: GameSim | null; route: Route; player: number | null; team: number; box: number | null; toast: { id: number; text: string } | null; ready: boolean; saveOk: boolean; busy: boolean; party: { id: number; title: string; sub: string } | null; v: number }
 
-const ui: UI = { L: null, live: null, route: 'home', player: null, team: 0, box: null, toast: null, ready: false, saveOk: true, v: 0 };
+const ui: UI = { L: null, live: null, route: 'home', player: null, team: 0, box: null, toast: null, ready: false, saveOk: true, busy: false, party: null, v: 0 };
 const subs = new Set<() => void>();
 const ping = () => { ui.v++; subs.forEach((f) => f()); };
 /** The league is one mutable object. Screens re-render whenever the version number moves. */
@@ -37,9 +38,12 @@ export function openTeam(tid: number) { ui.team = tid; go('team'); }
 export function openPlayer(id: number | null) { ui.player = id; ping(); }
 export function openBox(id: number | null) { ui.box = id; ping(); }
 /** Runs a change on the league, saves it, and shows whatever message comes back. */
-export function act(fn: (L: League) => string | void) { if (!ui.L) return; const msg = fn(ui.L); save(); if (msg) toast(msg); else ping(); }
+export function act(fn: (L: League) => string | void) { if (!ui.L) return; const L = ui.L; const lv = programLevel(L); const msg = fn(L); save(); if (msg && /COMMITS to you/.test(msg)) celebrate('Commitment', msg.replace(' COMMITS to you!', ` is coming to ${L.teams[L.user].town}`)); else if (programLevel(L) > lv && L.phase !== 'WRAPUP') celebrate(`Program level ${programLevel(L)}`, 'New doors just opened. See the Program screen.'); if (msg) toast(msg); else ping(); }
 export function toast(text: string) { const id = Date.now() + Math.random(); ui.toast = { id, text }; ping(); setTimeout(() => { if (ui.toast?.id === id) { ui.toast = null; ping(); } }, 4200); }
 export const redraw = ping;
+/** True while the field is still acting out a play whose result is already known. */
+export const setBusy = (b: boolean) => { if (ui.busy !== b) { ui.busy = b; ping(); } };
+export function celebrate(title: string, sub: string) { const id = Date.now() + Math.random(); ui.party = { id, title, sub }; ping(); setTimeout(() => { if (ui.party?.id === id) { ui.party = null; ping(); } }, 3400); }
 export function kickoff() { if (!ui.L) return; ui.live ??= startUserGame(ui.L); if (ui.live) go('game'); }
 export function endGame() { const s = ui.live; if (!s || !ui.L) return; ui.live = null; act((L) => finishWeek(L, s)); go('home'); }
 export function dropGame() { ui.live = null; }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { CONFS, LEVELS, SPRING_WEEKS } from '../engine/data';
 import { canPlay, facAvg, me, money, name, programLevel, record, roster, staffSlots, status, statLine, tname } from '../engine/core';
@@ -24,7 +24,7 @@ function Week({ L }: { L: League }) {
   const best = ps.filter((p) => p.gN).sort((a, b) => b.gSum / b.gN - a.gSum / a.gN).slice(0, 5);
   return <div className="page">
     {g ? (() => { const o = oppOf(L, g); const home = g.home === L.user; const p = Math.round(odds(L, L.user, o.tid, g.note ? 0 : home ? 1 : -1) * 100); const r = teamRatings(L, o.tid); const two = [[t, mine.ovr], [o, r.ovr]] as const;
-      return <section className="hero">{two.map(([x, v], i) => <div key={x.tid} className={`tm${i ? '' : ' a'}`} style={{ order: i ? 3 : 1 }}><Badge t={x} s={70} /><div><h2><TLink t={x} full /></h2><p>{record(x)}{x.conf >= 0 ? `, ranked #${rankOf(L, x.tid)}` : ', out of state'}. {v} overall</p></div></div>)}
+      return <section className="hero duel" style={{ '--c': t.c1, '--d': o.c1 } as CSSProperties}>{two.map(([x, v], i) => <div key={x.tid} className={`tm${i ? '' : ' a'}`} style={{ order: i ? 3 : 1 }}><Badge t={x} s={92} /><div><h2><TLink t={x} full /></h2><p>{record(x)}{x.conf >= 0 ? `, ranked #${rankOf(L, x.tid)}` : ', out of state'}. {v} overall</p></div></div>)}
         <div className="mid" style={{ order: 2 }}><div className="n">{p}%</div><span>chance to win</span></div>
         <div className="foot" style={{ order: 4 }}><b>{g.round ?? `Week ${g.week}`}</b><span>{g.note ?? (home ? 'Home, under your lights' : `Away, at ${o.town}`)}{o.tid === t.rival ? '. Rivalry game' : ''}</span><span style={{ marginLeft: 'auto' }} />{now && weekOn && <><button className="btn" onClick={() => go('gameplan')}>Scouting report</button><button className="btn go" onClick={kickoff}>{live && !live.done ? 'Back to the game' : 'Kick off'}</button></>}</div></section>; })()
       : <section className="hero one"><div className="tm"><Badge t={t} s={70} /><div><h2>{L.phase === 'PLAYOFFS' ? 'Your season is over' : tname(t)}</h2><p>{record(t)}. The playoffs go on without you. Keep recruiting, or sim ahead to the awards.</p></div></div></section>}

@@ -1,49 +1,59 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { FastForward, Pause, Play, SkipForward, StepForward } from 'lucide-react';
 import { canPlay, name, roster, statLine } from '../engine/core';
 import { clock, type GameSim } from '../engine/sim';
-import type { Team } from '../engine/types';
-import { endGame, redraw, useLeague, useUI } from '../store';
-import { Badge, Ovr, Panel, PLink, Slider, Tabs, lum } from '../ui/kit';
+import type { PlayLog } from '../engine/types';
+import { endGame, redraw, setBusy, useLeague, useUI } from '../store';
+import { Intro, ShoutCard, shoutFor, type Shout } from '../ui/Broadcast';
+import { sceneOf, spotOf, type Scene, type Spot } from '../ui/choreo';
+import { LiveField } from '../ui/LiveField';
+import { still } from '../ui/motion';
+import { Badge, Ovr, Panel, PLink, Slider, Tabs } from '../ui/kit';
 import { BoxView, DriveChart, PlayList } from './League';
 
-/** Top-down field. Same layout as the scoreboard: the visitors on the left, home on the right. */
-const Field = ({ g }: { g: GameSim }) => {
-  const [h, a] = [g.s[0].t, g.s[1].t]; const x = (yl: number) => 60 + (g.off === 1 ? yl : 100 - yl) * 8.8; const ball = x(g.yl); const first = x(Math.min(100, g.yl + g.dist)); const dir = g.off === 1 ? 1 : -1; const last = g.plays[g.plays.length - 1]; const live = !g.done && g.pat === null && !g.kicking; const back = last && live && ['run', 'pass', 'sack'].includes(last.kind) ? x(last.yl) : ball;
-  const ez = (t: Team, left: boolean) => <g><rect x={left ? 0 : 940} width="60" height="300" fill={t.c1} /><text transform={left ? 'translate(39 150) rotate(-90)' : 'translate(961 150) rotate(90)'} textAnchor="middle" fontFamily="Barlow Condensed, sans-serif" fontWeight="700" fontSize="31" fill={lum(t.c1) > 0.42 ? '#111' : '#fff'}>{t.mascot.toUpperCase()}</text></g>;
-  return <svg viewBox="0 0 1000 300" role="img" aria-label={`Ball on the field: ${g.downText()}`}>
-    <rect width="1000" height="300" fill="#2a7a4b" />{Array.from({ length: 10 }, (_, i) => i % 2 ? <rect key={i} x={60 + i * 88} width="88" height="300" fill="#236b41" /> : null)}
-    {Array.from({ length: 21 }, (_, i) => <path key={i} d={`M${60 + i * 44} 0V300`} stroke="#fff" strokeOpacity={i % 2 ? 0.28 : 0.72} strokeWidth="2" />)}
-    {Array.from({ length: 99 }, (_, i) => <path key={i} d={`M${68.8 + i * 8.8} 102v7M${68.8 + i * 8.8} 191v7`} stroke="#fff" strokeOpacity=".5" strokeWidth="1.4" />)}
-    {[10, 20, 30, 40, 50, 40, 30, 20, 10].map((v, i) => <g key={i} fontFamily="Barlow Condensed, sans-serif" fontWeight="700" fontSize="34" fill="#fff" fillOpacity=".8" textAnchor="middle"><text x={148 + i * 88} y="283">{v}</text><text transform={`translate(${148 + i * 88} 17) rotate(180)`}>{v}</text></g>)}
-    {ez(a, true)}{ez(h, false)}
-    {live && <><rect className="mv" x={first - 2} width="4" height="300" fill="#ffd83b" /><rect className="mv" x={ball - 1.5} width="3" height="300" fill="#7fc1ff" /><path d={`M${back} 150H${ball}`} stroke={g.O.t.c1} strokeWidth="9" strokeLinecap="round" /></>}
-    {!g.done && <g className="mv" style={{ transform: `translate(${g.kicking ? 500 : ball}px,150px)` }}><ellipse rx="14" ry="9" fill="#9b4f28" stroke="#fff" strokeWidth="2" /><path d="M-6 0H6M-3-3v6M0-3v6M3-3v6" stroke="#fff" strokeWidth="1.6" />{live && <path d={`M${dir * 22} -7 l${dir * 11} 7 l${-dir * 11} 7`} fill="none" stroke="#fff" strokeWidth="4" />}</g>}
-  </svg>;
-};
-const WinChart = ({ g, user }: { g: GameSim; user: number }) => {
-  const pts = g.plays.map((p) => (user === 0 ? p.wp : 1 - p.wp)); const w = 600; const step = w / Math.max(1, pts.length - 1); const now = Math.round((pts[pts.length - 1] ?? 0.5) * 100);
+const WinChart = ({ plays, user }: { plays: PlayLog[]; user: number }) => {
+  const pts = plays.map((p) => (user === 0 ? p.wp : 1 - p.wp)); const w = 600; const step = w / Math.max(1, pts.length - 1); const now = Math.round((pts[pts.length - 1] ?? 0.5) * 100);
   return <div><div className="row" style={{ justifyContent: 'space-between' }}><b className="b">Win chance</b><b className="n" style={{ fontSize: 24 }}>{now}%</b></div><svg viewBox={`0 0 ${w} 110`} style={{ width: '100%', height: 'auto', display: 'block' }} role="img" aria-label={`Your win chance is ${now} percent`}><path d={`M0 55H${w}`} stroke="var(--line)" strokeWidth="2" strokeDasharray="5 5" /><path d={`M0 110${pts.map((v, i) => `L${(i * step).toFixed(1)} ${(106 - v * 102).toFixed(1)}`).join('')}L${w} 110z`} fill="var(--pylon)" fillOpacity=".16" /><path d={`M${pts.map((v, i) => `${(i * step).toFixed(1)} ${(106 - v * 102).toFixed(1)}`).join('L')}`} fill="none" stroke="var(--pylon)" strokeWidth="3" strokeLinejoin="round" /></svg></div>;
 };
-const SPEEDS = [['Slow', 1700], ['Normal', 850], ['Fast', 260]] as const;
+/** Label, length of one play, and the pause before the next snap. */
+const SPEEDS = [['Slow', 2900, 900], ['Normal', 1750, 420], ['Fast', 520, 60]] as const;
+/** What the scoreboard keeps showing until the field has acted out the play. */
+interface Held { down: string; hs: number; as: number; clk: number; q: number; off: number }
 
 export function GameScreen() {
-  const L = useLeague(); const g = useUI().live!; const [run, setRun] = useState(false); const [sp, setSp] = useState(1); const [tab, setTab] = useState<'plays' | 'drives' | 'coach' | 'box'>('plays'); const u = g.userSide; const [h, a] = [g.s[0], g.s[1]]; const dec = g.decision; const box = useRef<HTMLElement>(null);
-  useEffect(() => { if (!run || g.done || dec) return; const t = setInterval(() => { g.step(); if (g.done) setRun(false); redraw(); }, SPEEDS[sp][1]); return () => clearInterval(t); }, [run, sp, g, g.done, dec]);
-  useEffect(() => { if (dec) box.current?.scrollIntoView({ block: 'nearest' }); }, [dec]);
-  const jump = (stop: () => boolean) => { let i = 0; do g.step(); while (!g.done && !g.decision && !stop() && i++ < 400); redraw(); };
-  const finish = () => { const was = g.ask; g.ask = 'none'; if (g.decision) g.choose(g.decision.rec); let i = 0; while (!g.done && i++ < 900) g.step(); g.ask = was; setRun(false); redraw(); };
-  const last = [...g.plays].reverse().find((p) => p.kind !== 'info' || p.big) ?? g.plays[g.plays.length - 1]; const me = g.s[u]; const won = g.done && me.box.pts > g.s[1 - u].box.pts; const res = g.done ? g.box() : null; const mvp = res?.players.find((p) => p.id === res.potg);
-  const Team = ({ i }: { i: 0 | 1 }) => { const s = g.s[i]; return <div className={`tm${i === 0 ? ' h' : ''}`}><Badge t={s.t} s={52} /><div className="nm"><h2 className={!g.done && g.off === i && !g.kicking ? 'ball' : ''}>{s.t.town}</h2><span className="sm">{s.t.w}-{s.t.l}. {s.to} timeout{s.to === 1 ? '' : 's'}</span></div><span className="pts">{s.box.pts}</span></div>; };
+  const L = useLeague(); const g = useUI().live!; const [run, setRun] = useState(false); const [sp, setSp] = useState(1); const [tab, setTab] = useState<'plays' | 'drives' | 'coach' | 'box'>('plays'); const u = g.userSide; const [h, a] = [g.s[0], g.s[1]]; const box = useRef<HTMLElement>(null);
+  const [play, setPlay] = useState<{ id: number; scene: Scene; before: Spot; held: Held } | null>(null); const [intro, setIntro] = useState(() => g.plays.length < 2 && !still()); const [shout, setShout] = useState<Shout | null>(null); const mark = useRef(g.plays.length); const party = useRef<string[] | null>(null);
+  const busy = !!play; const held = play?.held; const dec = busy || intro ? null : g.decision; const done = g.done && !busy; const seen = busy ? g.plays.slice(0, mark.current) : g.plays;
+  const cheer = (from: number) => { const x = shoutFor(g.plays.slice(from), g); if (x) setShout({ ...x, id: g.plays.length }); };
+  /** Plays one snap, then holds the result back until the field has acted it out. */
+  const snap = (first?: () => void) => {
+    const n = g.plays.length; mark.current = n; const before = spotOf(g); const h: Held = { down: g.downText(), hs: g.s[0].box.pts, as: g.s[1].box.pts, clk: g.clk, q: g.q, off: g.kicking ? -1 : g.off }; first?.(); g.step();
+    const p = g.plays.slice(n).find((y) => y.kind !== 'info'); const scene = p && !still() ? sceneOf(p, before, g) : null;
+    if (scene) setPlay({ id: n + 1, scene, before, held: h }); else { setPlay(null); cheer(n); if (g.done) setRun(false); } redraw();
+  };
+  const settle = () => { setPlay(null); cheer(mark.current); if (g.done) setRun(false); redraw(); };
+  useEffect(() => { setBusy(busy); return () => setBusy(false); }, [busy]);
+  useEffect(() => { if (!shout) return; const t = setTimeout(() => setShout(null), sp === 2 ? 900 : shout.text === 'Touchdown' ? 2400 : 1500); return () => clearTimeout(t); }, [shout]);
+  const waiting = !!shout && sp < 2;
+  useEffect(() => { if (!run || g.done || dec || busy || intro || waiting) return; const t = setTimeout(() => snap(), SPEEDS[sp][2]); return () => clearTimeout(t); }, [run, sp, busy, intro, waiting, dec, g.plays.length]);
+  useEffect(() => { if (dec) box.current?.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' }); }, [dec]);
+  const jump = (stop: () => boolean) => { setIntro(false); setPlay(null); const n = g.plays.length; let i = 0; do g.step(); while (!g.done && !g.decision && !stop() && i++ < 400); cheer(Math.max(n, g.plays.length - 3)); redraw(); };
+  const finish = () => { setIntro(false); setPlay(null); setShout(null); const was = g.ask; g.ask = 'none'; if (g.decision) g.choose(g.decision.rec); let i = 0; while (!g.done && i++ < 900) g.step(); g.ask = was; setRun(false); redraw(); };
+  const last = [...g.plays].reverse().find((p) => p.kind !== 'info' || p.big) ?? g.plays[g.plays.length - 1]; const me = g.s[u]; const won = done && me.box.pts > g.s[1 - u].box.pts; const res = done ? g.box() : null; const mvp = res?.players.find((p) => p.id === res.potg);
+  const cheering = done ? won : shout?.text === 'Touchdown' && shout.win; party.current = cheering ? party.current ?? [me.t.c1, me.t.c2, '#ffffff', '#f2c230'] : null;
+  const side = (i: 0 | 1) => { const s = g.s[i]; const pts = i ? held?.as ?? s.box.pts : held?.hs ?? s.box.pts; return <div className={`tm${i === 0 ? ' h' : ''}`} style={{ '--c': s.t.c1 } as CSSProperties}><Badge t={s.t} s={52} /><div className="nm"><h2 className={!done && (held ? held.off : g.off) === i && !g.kicking ? 'ball' : ''}>{s.t.town}</h2><span className="sm">{s.t.w}-{s.t.l}. {s.to} timeout{s.to === 1 ? '' : 's'}</span></div><span className="pts" key={pts}>{pts}</span></div>; };
   return <div className="page"><div>
-    <div className="score"><Team i={1} /><div className="clk">{g.done ? 'Final' : g.ot ? `Overtime${g.ot > 1 ? ` ${g.ot}` : ''}` : clock(g.clk)}<small>{g.done ? (g.ot ? 'Overtime' : `Week ${g.game.week}`) : g.ot ? 'From the 10' : `${['1st', '2nd', '3rd', '4th'][g.q - 1]} quarter`}</small></div><Team i={0} /></div>
-    <div className="call" aria-live="polite">{last?.text}</div><div className="fieldwrap"><Field g={g} /><div style={{ color: '#fff', padding: '8px 18px', font: '700 20px var(--num)' }}>{g.done ? g.game.note ?? `At ${h.t.town}` : `${g.kicking ? '' : `${g.O.t.town}: `}${g.downText()}`}</div></div></div>
-    {dec && <section className="decide" ref={box} aria-label="Your call"><h2 style={{ fontSize: 26 }}>{dec.title}</h2><p>{dec.prompt}</p><div className="opts">{dec.options.map((o) => <button className="opt" key={o.id} onClick={() => { g.choose(o.id); g.step(); redraw(); }}><b>{o.label}{o.id === dec.rec && <span className="pill t" style={{ marginLeft: 8 }}>Staff pick</span>}</b><span>{o.detail}</span></button>)}</div></section>}
-    {g.done ? <Panel><div className="row" style={{ gap: 18 }}><div style={{ flex: 1 }}><h1 className={won ? 'good' : 'bad'}>{won ? 'You win' : 'You lose'}, {Math.max(h.box.pts, a.box.pts)}-{Math.min(h.box.pts, a.box.pts)}</h1>{mvp && <p>Player of the game: <b>{mvp.name}</b> of {L.teams[mvp.tid].town}. {statLine(mvp.st, mvp.pos)}.</p>}{g.injuries.filter((x) => x.tid === L.user).map((x) => <p key={x.id} className="bad">{x.name}: {x.inj.name.toLowerCase()}, about {x.inj.weeks} week{x.inj.weeks > 1 ? 's' : ''}.</p>)}</div><button className="btn go" onClick={endGame}>Finish the week</button></div></Panel>
-      : <div className="ctl"><button className="btn turf" disabled={!!dec} onClick={() => setRun(!run)}>{run ? <><Pause size={17} />Pause</> : <><Play size={17} />Play</>}</button>{SPEEDS.map(([l], i) => <button key={l} className={`btn${sp === i ? ' on' : ''}`} aria-pressed={sp === i} onClick={() => setSp(i)}>{l}</button>)}<button className="btn" disabled={!!dec} onClick={() => { g.step(); redraw(); }}><StepForward size={16} />Next play</button><button className="btn" disabled={!!dec} onClick={() => { const n = g.drives.length; jump(() => g.drives.length > n); }}><SkipForward size={16} />Next drive</button><button className="btn" disabled={!!dec} onClick={() => jump(() => false)}><FastForward size={16} />To my next call</button><button className="btn" onClick={finish}>Sim to the end</button>
+    <div className="score">{side(1)}<div className="clk">{done ? 'Final' : g.ot ? `Overtime${g.ot > 1 ? ` ${g.ot}` : ''}` : clock(held?.clk ?? g.clk)}<small>{done ? (g.ot ? 'Overtime' : `Week ${g.game.week}`) : g.ot ? 'From the 10' : `${['1st', '2nd', '3rd', '4th'][(held?.q ?? g.q) - 1]} quarter`}</small></div>{side(0)}</div>
+    <div className="fieldwrap">{intro && <Intro g={g} onDone={() => setIntro(false)} />}
+      <div className="cam"><LiveField g={g} scene={play?.scene ?? null} id={play?.id ?? 0} before={play?.before ?? null} ms={SPEEDS[sp][1] * (!play ? 1 : play.scene.td ? 1.35 : ['kickoff', 'punt', 'fg'].includes(play.scene.kind) ? 1.25 : 1)} onDone={settle} party={party.current} label={`Football field. ${held?.down ?? g.downText()}`} />
+      {shout && <ShoutCard s={shout} key={shout.id} />}</div>
+      <div className="lower"><b>{done ? g.game.note ?? `At ${h.t.town}` : held ? held.down : `${g.kicking ? '' : `${g.O.t.town}, `}${g.downText()}`}</b><span aria-live="polite" key={busy ? 'live' : g.plays.length}>{busy ? 'The ball is in play...' : last?.text}</span></div></div></div>
+    {dec && <section className="decide" ref={box} aria-label="Your call"><h2 style={{ fontSize: 26 }}>{dec.title}</h2><p>{dec.prompt}</p><div className="opts">{dec.options.map((o) => <button className="opt" key={o.id} onClick={() => snap(() => g.choose(o.id))}><b>{o.label}{o.id === dec.rec && <span className="pill t" style={{ marginLeft: 8 }}>Staff pick</span>}</b><span>{o.detail}</span></button>)}</div></section>}
+    {done ? <Panel><div className="row final" style={{ gap: 18 }}><div style={{ flex: 1 }}><h1 className={won ? 'good' : 'bad'}>{won ? 'You win' : 'You lose'}, {Math.max(h.box.pts, a.box.pts)}-{Math.min(h.box.pts, a.box.pts)}</h1>{mvp && <p>Player of the game: <b>{mvp.name}</b> of {L.teams[mvp.tid].town}. {statLine(mvp.st, mvp.pos)}.</p>}{g.injuries.filter((x) => x.tid === L.user).map((x) => <p key={x.id} className="bad">{x.name}: {x.inj.name.toLowerCase()}, about {x.inj.weeks} week{x.inj.weeks > 1 ? 's' : ''}.</p>)}</div><button className="btn go" onClick={endGame}>Finish the week</button></div></Panel>
+      : <div className="ctl"><button className="btn turf" disabled={!!dec} onClick={() => { setIntro(false); setRun(!run); }}>{run ? <><Pause size={17} />Pause</> : <><Play size={17} />Play</>}</button>{SPEEDS.map(([l], i) => <button key={l} className={`btn${sp === i ? ' on' : ''}`} aria-pressed={sp === i} onClick={() => setSp(i)}>{l}</button>)}<button className="btn" disabled={!!dec} onClick={() => { setIntro(false); snap(); }}><StepForward size={16} />Next play</button><button className="btn" disabled={!!dec} onClick={() => { const n = g.drives.length; jump(() => g.drives.length > n); }}><SkipForward size={16} />Next drive</button><button className="btn" disabled={!!dec} onClick={() => jump(() => false)}><FastForward size={16} />To my next call</button><button className="btn" onClick={finish}>Sim to the end</button>
         <label className="row" style={{ marginLeft: 'auto' }}><span className="sm">Ask me about</span><select id="ask" value={g.ask} onChange={(e) => { g.ask = e.target.value as GameSim['ask']; redraw(); }}><option value="key">key moments</option><option value="all">every big call</option><option value="none">nothing</option></select></label></div>}
-    {res ? <BoxView box={res} home={h.t} away={a.t} /> : <div className="g21"><div className="stack"><Tabs v={tab} set={setTab} items={[['plays', 'Play by play'], ['drives', 'Drive chart'], ['coach', 'Adjustments'], ['box', 'Box score']]} />{tab === 'plays' && <Panel flush><PlayList plays={g.plays} teams={[h.t, a.t]} newest /></Panel>}{tab === 'drives' && <Panel><DriveChart drives={g.drives} teams={[h.t, a.t]} /></Panel>}{tab === 'coach' && <Adjust g={g} />}{tab === 'box' && <BoxView box={g.box()} home={h.t} away={a.t} />}</div>
-      <div className="stack"><Panel><WinChart g={g} user={u} /></Panel><Side g={g} /></div></div>}
+    {res ? <BoxView box={res} home={h.t} away={a.t} /> : <div className="g21"><div className="stack"><Tabs v={tab} set={setTab} items={[['plays', 'Play by play'], ['drives', 'Drive chart'], ['coach', 'Adjustments'], ['box', 'Box score']]} />{tab === 'plays' && <Panel flush><PlayList plays={seen} teams={[h.t, a.t]} newest /></Panel>}{tab === 'drives' && <Panel><DriveChart drives={g.drives} teams={[h.t, a.t]} /></Panel>}{tab === 'coach' && <Adjust g={g} />}{tab === 'box' && <BoxView box={g.box()} home={h.t} away={a.t} />}</div>
+      <div className="stack"><Panel><WinChart plays={seen} user={u} /></Panel><Side g={g} /></div></div>}
   </div>;
 }
 const Side = ({ g }: { g: GameSim }) => { const L = useLeague(); const [a, h] = [g.s[1].box, g.s[0].box]; const top = g.playerBox().filter((p) => p.tid === L.user && p.pos !== 'OL').slice(0, 5); const rows: [number | string, string, number | string][] = [[a.ry + a.py, 'Total yards', h.ry + h.py], [a.ry, 'Rushing', h.ry], [a.py, 'Passing', h.py], [a.fd, 'First downs', h.fd], [a.to, 'Turnovers', h.to]];

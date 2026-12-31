@@ -101,6 +101,7 @@ export class GameSim {
     return 1 / (1 + Math.exp(-m / (1.2 + 7.6 * Math.sqrt(left / 2880))));
   }
   get kicking() { return this.kick !== null; }
+  get kickBy() { return this.kick?.by ?? -1; }
   /** Rest a player for a few drives, or send him back in. */
   bench(id: number, out: boolean) { const s = this.s[this.userSide]; if (out) s.bench.add(id); else s.bench.delete(id); this.lineup(s); }
   get O() { return this.s[this.off]; }
@@ -319,7 +320,7 @@ export class GameSim {
     D.on.DL.concat(D.on.LB).forEach((p) => this.st(p, {}, (3.6 - y) * 0.09));
     const nm = name(c); const where = r.pick(['up the middle', 'off left tackle', 'off right tackle', 'around the left end', 'around the right end', 'on the counter', off === 'Option' && c === qb ? 'on the keeper' : 'on the sweep', off === 'Wing-T' ? 'on the buck sweep' : 'through the B gap']);
     const res = this.gain(y);
-    if (res === 'td') return this.touchdown(c, `${nm} ${where} for ${y} yards. TOUCHDOWN!`, y, { rtd: 1 });
+    if (res === 'td') return this.touchdown(c, `${nm} ${where} for ${y} yard${y === 1 ? '' : 's'}. TOUCHDOWN!`, y, { rtd: 1 });
     if (r.chance(0.014 * (1.3 - c.r.hnd / 170) * (1 - O.sk('oc_ball') * 0.1) * (1 + D.sk('dc_hawk') * 0.1) * (1 + D.plan.aggr * 0.002))) {
       if (tk) this.st(tk, { tk: 1, ff: 1 }, 7); this.st(c, { fum: 1 }, -9); const rec = this.pickTackler('short'); this.st(rec, { fr: 1 }, 5); O.box.to++; this.runoff(true);
       return this.turnover(`${nm} FUMBLES after ${y} yards. ${rec ? name(rec) : D.t.town} recovers for ${D.t.town}!`, r.chance(0.06) ? rec : undefined, y, 'Fumble');
@@ -359,7 +360,7 @@ export class GameSim {
     y = Math.min(y, Math.ceil(100 - this.yl)); this.st(qb, { pa: 1, pc: 1, py: y }, 0.7 + y * 0.14); this.st(w, { rec: 1, rcy: y }, 1.3 + y * 0.17); this.st(cover, {}, -0.4 - y * 0.05); O.on.OL.forEach((p) => this.st(p, {}, 0.25 + (p.ovr - 48) * 0.006));
     O.box.pc++; O.box.py += y; O.t.agg.py += y; D.t.agg.opy += y; this.drive!.yds += y;
     const desc = `${name(qb)} ${depth === 'deep' ? 'goes deep to' : depth === 'mid' ? 'finds' : 'dumps it to'} ${name(w)}`;
-    if (this.gain(y) === 'td') { this.st(qb, { ptd: 1 }, 6); return this.touchdown(w, `${desc} for ${y} yards. TOUCHDOWN!`, y, { rctd: 1 }); }
+    if (this.gain(y) === 'td') { this.st(qb, { ptd: 1 }, 6); return this.touchdown(w, `${desc} for ${y} yard${y === 1 ? '' : 's'}. TOUCHDOWN!`, y, { rctd: 1 }); }
     const tk = this.pickTackler(depth === 'short' ? 'short' : 'deep'); this.st(tk, { tk: 1 }, 0.5); this.after(y, 'pass', `${desc} for ${y} yard${y === 1 ? '' : 's'}.`, r.chance(this.mode === 'hurry' ? 0.45 : 0.22)); this.hurt(O, [w]); if (tk) this.hurt(D, [tk]);
   }
 

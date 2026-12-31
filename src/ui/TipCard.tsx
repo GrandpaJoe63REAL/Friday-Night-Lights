@@ -5,7 +5,7 @@ import { act, go, useUI } from '../store';
 
 /** The coach's note at the bottom of the screen. It also outlines whatever the note is about. */
 export function TipCard() {
-  const ui = useUI(); const L = ui.L!; const route = ui.route === 'game' && !ui.live ? 'home' : ui.route; const t = currentTip(L, route, ui.live); const here = !!t && t.route === route;
+  const ui = useUI(); const L = ui.L!; const route = ui.route === 'game' && !ui.live ? 'home' : ui.route; const held = useRef<ReturnType<typeof currentTip>>(null); if (!ui.busy) held.current = currentTip(L, route, ui.live); const t = held.current; const here = !!t && t.route === route;
   const last = useRef<string | null>(null);
   // Game tips are over once their moment has passed.
   useEffect(() => { const was = last.current; last.current = t?.id ?? null; if (was && was !== t?.id && ['play', 'call', 'final'].includes(was)) act((l) => markTip(l, was)); }, [t?.id]);

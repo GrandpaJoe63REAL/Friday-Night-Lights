@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { still } from './motion';
 import { name, tname } from '../engine/core';
 import type { Player, Team } from '../engine/types';
 import { openPlayer, openTeam } from '../store';
@@ -17,7 +18,13 @@ export const Meter = ({ label, v, max = 100, show, color }: { label: string; v: 
   <div className="meter"><span>{label}</span><b className="n">{show ?? Math.round(v)}</b><Bar v={v} max={max} color={color} /></div>
 );
 export const moodColor = (v: number) => (v < 35 ? 'var(--bad)' : v < 45 ? 'var(--warn)' : undefined);
-export const Stat = ({ v, l, cls }: { v: ReactNode; l: string; cls?: string }) => <div className="stat"><b className={cls}>{v}</b><span>{l}</span></div>;
+/** Rolls a number up to its new value. Text such as "#12" or "$20,483" keeps its shape. */
+function Roll({ v }: { v: string | number }) {
+  const s = String(v); const m = /^(\D*)([\d,]+)$/.exec(s); const to = m ? +m[2].replace(/,/g, '') : 0; const [n, setN] = useState(() => (m && !still() ? Math.round(to * 0.6) : to)); const now = useRef(n);
+  useEffect(() => { if (!m || still()) { setN(to); return; } const from = now.current; const t0 = performance.now(); let id = 0; const f = (t: number) => { const k = Math.min(1, (t - t0) / 550); now.current = Math.round(from + (to - from) * (1 - (1 - k) ** 3)); setN(now.current); if (k < 1) id = requestAnimationFrame(f); }; id = requestAnimationFrame(f); return () => cancelAnimationFrame(id); }, [s]);
+  return <>{m ? `${m[1]}${m[2].includes(',') ? n.toLocaleString('en-US') : n}` : s}</>;
+}
+export const Stat = ({ v, l, cls }: { v: ReactNode; l: string; cls?: string }) => <div className="stat"><b className={cls}>{typeof v === 'string' || typeof v === 'number' ? <Roll v={v} /> : v}</b><span>{l}</span></div>;
 export const Slider = ({ label, v, set, lo, hi, min = 0, max = 100, note }: { label: string; v: number; set: (n: number) => void; lo: string; hi: string; min?: number; max?: number; note?: string }) => (
   <label className="slider"><div><b className="b">{label}</b><span className="n">{note ?? v}</span></div><input type="range" min={min} max={max} value={v} onChange={(e) => set(+e.target.value)} /><div className="sm dim"><span>{lo}</span><span>{hi}</span></div></label>
 );
