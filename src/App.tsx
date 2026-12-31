@@ -3,7 +3,7 @@ import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbo
 import { boot, dropGame, go, kickoff, act, openBox, openPlayer, useUI, type Route } from './store';
 import { me, record } from './engine/core';
 import { openMsgs } from './engine/events';
-import { advance, finishWeek, userGame } from './engine/season';
+import { PLAN_PARTS, advance, finishWeek, needsPlan, planLeft, userGame } from './engine/season';
 import type { League, Phase } from './engine/types';
 import { SPRING_WEEKS } from './engine/data';
 import { Badge } from './ui/kit';
@@ -41,13 +41,13 @@ function PlayButton({ L, live }: { L: League; live: boolean }) {
   }
   return (
     <div style={{ position: 'relative', display: 'flex', gap: 6 }}>
-      {g ? <button className="btn go" onClick={kickoff}>Play week {L.week}</button> : <button className="btn go" onClick={() => run(finishWeek)}>Sim week {L.week}</button>}
+      {g ? <button className="btn go" onClick={kickoff}>{needsPlan(L) ? `Set game plan, ${PLAN_PARTS.length - planLeft(L).length} of ${PLAN_PARTS.length}` : `Play week ${L.week}`}</button> : <button className="btn go" onClick={() => run(finishWeek)}>Sim week {L.week}</button>}
       <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>Sim</button>
       {open && <div className="panel gap" role="menu" style={{ position: 'absolute', right: 0, top: 48, width: 240, zIndex: 30, boxShadow: '0 10px 30px rgba(0,0,0,.3)' }}>
         <button className="btn" role="menuitem" onClick={() => run((l) => finishWeek(l))}>One week</button>
         {L.phase === 'REGULAR' && <button className="btn" role="menuitem" onClick={() => run((l) => skipTo(l, (x) => x.phase !== 'REGULAR'))}>To the playoffs</button>}
         <button className="btn" role="menuitem" onClick={() => run((l) => skipTo(l, (x) => x.phase === 'WRAPUP'))}>To season's end</button>
-        <span className="sm dim">Your coordinators make the calls in simmed games.</span>
+        <span className="sm dim">Your coordinators make the calls in simmed games. If you skip the game plan, they use a basic one.</span>
       </div>}
     </div>
   );

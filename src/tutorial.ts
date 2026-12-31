@@ -1,5 +1,6 @@
 import { me, minGpa, roster } from './engine/core';
 import { openMsgs } from './engine/events';
+import { needsPlan, planLeft } from './engine/season';
 import type { GameSim } from './engine/sim';
 import type { League, Phase } from './engine/types';
 import type { Route } from './store';
@@ -26,12 +27,13 @@ export const BASICS: Tip[] = [
   { id: 'start', phase: ['PRESEASON'], route: 'home', at: PLAY, title: 'Start the season', text: () => 'Camp is ready to close. Press the orange Start the season button to move to week 1.', done: () => false },
   { id: 'inbox', phase: WEEK, route: 'inbox', title: 'Answer your messages', text: () => 'Parents, teachers and boosters want answers. Every choice has a cost. Messages expire after two weeks, and ignoring them hurts your job security.', when: (L) => openMsgs(L).length > 0, done: (L) => L.inbox.some((m) => m.options && m.outcome) },
   { id: 'scout', phase: WEEK, route: 'gameplan', at: '[data-tip=scouting]', title: 'Scout this week\'s opponent', text: () => 'See if they like to run or pass. Then find "Take away the" under Defense and choose the same thing. If they are balanced, leave it on Nothing special.' },
+  { id: 'plan', phase: WEEK, route: 'gameplan', at: '[data-tip=plan]', title: 'Set this week\'s plan', text: (L) => `The plan resets every week, because every opponent is different. Tap each part to jump to it, then choose. ${planLeft(L).length ? `${planLeft(L).length} left before you can play.` : ''}`, done: (L) => played(L) || !needsPlan(L) },
   { id: 'focus', phase: WEEK, route: 'gameplan', at: '[data-tip=focus]', title: 'Pick focus players', text: (L) => `Three players get extra coaching every week. Choose hard workers whose potential is well above their rating. You have ${L.plan.focus.length} of 3.`, done: (L) => L.plan.focus.length >= 3 },
   { id: 'recruit', phase: WEEK, route: 'recruiting', at: '[data-tip=board]', title: 'Recruit next year\'s freshmen', text: (L) => `You have ${L.ap} attention points, and they refill each week. Click a name, then try a camp invite or home visit. A few serious targets beat a long list.`, done: (L) => L.prospects.some((p) => Object.keys(p.used).length > 0) },
   { id: 'kickoff', phase: WEEK, route: 'home', at: PLAY, title: 'It is Friday night', text: () => 'Press the orange Play button to coach the game yourself. The Sim button next to it plays the week for you.', done: played },
   { id: 'grades', phase: WEEK, route: 'roster', title: 'Watch grades and tired legs', text: (L) => `Any GPA below ${minGpa(L).toFixed(2)} in weeks 3, 6 and 9 means a player sits out. Click a player in trouble and turn on Study hall. High fatigue leads to injuries, so use a Light workload when legs are heavy.`, when: played },
   { id: 'money', phase: WEEK, route: 'program', at: '[data-tip=facilities]', title: 'Build the program', text: () => 'Save up for facilities. The weight room helps every player grow, so it is a good first goal. Run the fundraising drive once a year for extra money.', when: played },
-  { id: 'basics', phase: WEEK, route: 'home', title: 'You know the basics', text: () => 'Each week: answer messages, scout, recruit, then play. The This week list keeps track for you. I will be back when the playoffs, spring and summer arrive.', when: played },
+  { id: 'basics', phase: WEEK, route: 'home', title: 'You know the basics', text: () => 'Each week: answer messages, scout, set a new game plan, recruit, then play. The This week list keeps track for you. I will be back when the playoffs, spring and summer arrive.', when: played },
 ];
 /** One tip the first time each later phase comes around. */
 export const LATER: Tip[] = [
@@ -67,7 +69,7 @@ export function markTip(L: League, id: string) { L.tips ??= { done: [] }; if (!L
 export const GUIDE: { route: Route; name: string; tips: string[] }[] = [
   { route: 'roster', name: 'Roster', tips: ['Click any player to see ratings, put them in study hall or change their position.', 'A new position takes weeks to learn, so switch players in camp or spring.', 'Low morale can make a player transfer. Playing time and winning help.'] },
   { route: 'depth', name: 'Depth chart', tips: ['The number next to a name is how well that player does at that spot, not their overall rating.', 'Leave it to your staff and the lineup updates itself when someone is hurt.'] },
-  { route: 'gameplan', name: 'Game plan', tips: ['Pick schemes that fit your players. A good fit is worth more than a favorite style.', 'Practice the part of your game that this week\'s matchup needs most.', 'Hard conditioning adds growth, but also fatigue and injuries.'] },
+  { route: 'gameplan', name: 'Game plan', tips: ['Your plan resets every week. Schemes, the depth chart and focus players carry over.', 'Pick schemes that fit your players. A good fit is worth more than a favorite style.', 'Practice the part of your game that this week\'s matchup needs most.', 'Hard conditioning adds growth, but also fatigue and injuries.'] },
   { route: 'recruiting', name: 'Recruiting', tips: ['Texts and calls count for less each time you repeat them. Visits and camp invites matter most.', 'Promises are free but must be kept. Playing time means about a third of the season\'s snaps.', 'Bending the rules works until investigators come. Heat over 12 is when they start looking.'] },
   { route: 'staff', name: 'Staff', tips: ['Good assistants get offers from other schools. A raise keeps them.', 'Re-sign coaches in spring, before their commitment runs out.'] },
   { route: 'program', name: 'Program', tips: ['Program XP raises your level, which opens wider recruiting and better facilities.', 'Boosters want wins. The principal wants grades and good behavior. You need both.'] },

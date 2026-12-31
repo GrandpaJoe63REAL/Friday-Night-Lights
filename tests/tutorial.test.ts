@@ -10,7 +10,7 @@ describe('tutorial', () => {
     expect(id()).toBe('welcome'); markTip(L, 'welcome'); expect(id()).toBe('camp'); runCamp(L, 'install'); expect(id()).toBe('captains');
     setCaptains(L, roster(L, L.user).slice(0, 3).map((p) => p.id)); expect(id()).toBe('depth'); markTip(L, 'depth'); markTip(L, 'schemes'); expect(id()).toBe('skills');
     me(L).staff.forEach((s) => (s.pts = 0)); expect(id()).toBe('start'); startSeason(L); expect(BASICS.findIndex((x) => x.id === id())).toBeGreaterThan(6);
-    ['inbox', 'scout', 'focus', 'recruit'].forEach((x) => markTip(L, x)); expect(id()).toBe('kickoff');
+    ['inbox', 'scout', 'plan', 'focus', 'recruit'].forEach((x) => markTip(L, x)); expect(id()).toBe('kickoff');
     const g = startUserGame(L)!; expect(currentTip(L, 'game', g)?.id).toBe('play'); g.runAll(); expect(currentTip(L, 'game', g)?.id).toBe('final'); finishWeek(L, g); expect(id()).toBe('grades');
   });
   it('explains each later phase once, and stays quiet when off', () => {

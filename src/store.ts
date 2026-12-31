@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { SAVE_VERSION, finishWeek, startUserGame } from './engine/season';
+import { SAVE_VERSION, finishWeek, needsPlan, startUserGame } from './engine/season';
 import { programLevel } from './engine/core';
 import type { GameSim } from './engine/sim';
 import type { League } from './engine/types';
@@ -44,7 +44,8 @@ export const redraw = ping;
 /** True while the field is still acting out a play whose result is already known. */
 export const setBusy = (b: boolean) => { if (ui.busy !== b) { ui.busy = b; ping(); } };
 export function celebrate(title: string, sub: string) { const id = Date.now() + Math.random(); ui.party = { id, title, sub }; ping(); setTimeout(() => { if (ui.party?.id === id) { ui.party = null; ping(); } }, 3400); }
-export function kickoff() { if (!ui.L) return; ui.live ??= startUserGame(ui.L); if (ui.live) go('game'); }
+/** Starts this week's game, or opens the game plan if it is not finished. */
+export function kickoff() { if (!ui.L) return; if (!ui.live && needsPlan(ui.L)) { go('gameplan'); return; } ui.live ??= startUserGame(ui.L); if (ui.live) go('game'); }
 export function endGame() { const s = ui.live; if (!s || !ui.L) return; ui.live = null; act((L) => finishWeek(L, s)); go('home'); }
 /** How often live games stop for the coach. Kept with the save, so it carries over to the next game. */
 export function setAsk(a: NonNullable<League['ask']>) { if (ui.live) ui.live.ask = a; act((L) => { L.ask = a; }); }

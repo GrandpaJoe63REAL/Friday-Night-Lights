@@ -31,6 +31,7 @@ Other commands:
 - **A full year.** Camp, ten games, four playoff rounds, awards, three weeks of spring, summer, repeat.
 - **Players.** 23 ratings, potential, work ethic, GPA, off-field risk, morale, fatigue and injuries. Anyone can change position, at a cost while he learns it.
 - **Coaches.** Three head coach styles, five kinds of assistants, and 33 skills across their skill trees. Commitments expire and rivals poach.
+- **A new plan every week.** Read the scouting report, then choose how to attack, what to take away, practice and workload. The plan resets after each game.
 - **Game day.** Five offenses, four defenses, live sliders, and about two dozen coaching moments a game: third downs, defensive stands, trick plays, fake punts, timeouts, hot hands, struggling quarterbacks and more. "Your calls" shows how each one worked out. Choose how often the game asks.
 - **A live broadcast.** 22 players act out every snap on a night field, with your school's colors, crowd, confetti and big-play banners. Animations can be turned off in Options.
 - **Recruiting.** Spend attention points on calls, camps and visits. Make promises and keep them. Bend the rules and risk investigators.

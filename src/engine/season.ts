@@ -6,7 +6,7 @@ import { addPlayer, buildWorld, fillStaff, giveNumber, makeProspects, makeStaff,
 import { grow, yearlyGrowth } from './grow';
 import { recruitWeek, signingDay } from './recruit';
 import { GameSim } from './sim';
-import type { AwardLine, Box, Game, Goal, League, Mode, Offer, Player, Pos, Round, Sliders, Staff, Team } from './types';
+import type { AwardLine, Box, Game, Goal, League, Mode, Offer, PlanPart, Player, Pos, Round, Sliders, Staff, Team } from './types';
 import { POSITIONS } from './types';
 
 export const SAVE_VERSION = 1;
@@ -47,9 +47,20 @@ function restockMarket(L: League, r: Rng) {
   for (const role of ['OC', 'DC', 'ST', 'SC', 'AA'] as const) for (let i = 0; i < 4; i++) L.market.push(makeStaff(r, L.nextId++, role, clamp(q + r.norm(4, 18), 5, 99)));
 }
 
+// ---------- weekly game plan ----------
+export const PLAN_PARTS: [PlanPart, string][] = [['attack', 'How you attack'], ['stop', 'What to take away'], ['practice', 'Practice'], ['load', 'Workload']];
+export const planLeft = (L: League) => PLAN_PARTS.filter(([k]) => !L.plan.did?.includes(k));
+/** The user has a game this week and has not finished the plan for it. */
+export const needsPlan = (L: League) => (L.phase === 'REGULAR' || L.phase === 'PLAYOFFS') && !!userGame(L) && planLeft(L).length > 0;
+export function setPlanPart(L: League, k: PlanPart) { L.plan.did = [...new Set([...(L.plan.did ?? []), k])]; }
+/** Every week starts from a neutral plan. Schemes, the depth chart and focus players carry over. */
+function resetPlan(L: League) {
+  const p = me(L).plan; Object.assign(p, { run: OFFENSES[p.off].run, tempo: 50, aggr: 50, blitz: 40, rot: 50, deep: 45, key: 'balanced' }); L.plan.practice = 'balanced'; L.plan.load = 'normal'; L.plan.did = [];
+}
+
 // ---------- year start ----------
 function startYear(L: League, r: Rng) {
-  L.phase = 'PRESEASON'; L.week = 0; L.springWeek = 0; L.campDone = false; L.captainsSet = false; L.incidents = 0; L.fundraised = false; L.favorUsed = false; L.wrap = null; L.plan = { practice: 'balanced', load: 'normal', focus: [] };
+  L.phase = 'PRESEASON'; L.week = 0; L.springWeek = 0; L.campDone = false; L.captainsSet = false; L.incidents = 0; L.fundraised = false; L.favorUsed = false; L.wrap = null; L.plan = { practice: 'balanced', load: 'normal', focus: [] }; resetPlan(L);
   for (const t of L.teams) {
     Object.assign(t, { w: 0, l: 0, cw: 0, cl: 0, pf: 0, pa: 0, streak: 0, agg: { runs: 0, passes: 0, ry: 0, py: 0, ory: 0, opy: 0, blitz: 0, fourthGo: 0, fourth: 0 } });
     t.elo = 1500 + (t.elo - 1500) * 0.55 + (t.prestige - 50) * 7 * 0.45;
@@ -169,6 +180,7 @@ export function finishWeek(L: League, live?: GameSim) {
     const wasReg = L.phase === 'REGULAR'; L.week++;
     if (wasReg && L.week > DISTRICT_WEEKS) startPlayoffs(L); else if (L.phase === 'PLAYOFFS') nextRound(L);
     const u = me(L); u.boosters = clamp(u.boosters + (30 + u.community * 0.3 - u.boosters) * 0.04, 0, 100);
+    resetPlan(L);
     if (L.phase === 'REGULAR' || L.phase === 'PLAYOFFS') { L.ap = weeklyAp(L); L.plan.focus = L.plan.focus.filter((id) => L.players[id]?.tid === L.user); weeklyEvents(L, r); markStarters(L); }
   });
 }

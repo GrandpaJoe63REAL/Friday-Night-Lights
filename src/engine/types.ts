@@ -121,9 +121,11 @@ export interface News { year: number; week: number; text: string; mine: boolean 
 export interface Sliders { parity: number; injuries: number; academics: number; transfers: number; boosters: number }
 export type Mode = 'standard' | 'underdog' | 'powerhouse';
 
+/** The parts of the game plan the coach must set again every week. */
+export type PlanPart = 'attack' | 'stop' | 'practice' | 'load';
 export interface WeekPlan {
   practice: 'balanced' | 'run' | 'pass' | 'rundef' | 'passdef' | 'special' | 'fundamentals';
-  load: 'rest' | 'normal' | 'hard'; focus: number[];
+  load: 'rest' | 'normal' | 'hard'; focus: number[]; did?: PlanPart[];
 }
 export interface Goal { id: string; text: string; who: string; target: number; done?: boolean; value?: string }
 export interface AwardLine { name: string; pid: number; pname: string; tid: number; pos: Pos; note: string }
