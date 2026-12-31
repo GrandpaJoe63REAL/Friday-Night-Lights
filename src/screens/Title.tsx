@@ -1,0 +1,53 @@
+import { useState } from 'react';
+import { ARCHETYPES } from '../engine/data';
+import { DEFAULT_SLIDERS, newLeague } from '../engine/season';
+import type { Mode, Sliders } from '../engine/types';
+import { parseSave, setLeague, toast } from '../store';
+import { SliderSet } from './Options';
+
+const MODES: { id: Mode; name: string; desc: string }[] = [
+  { id: 'standard', name: 'Average Joes', desc: 'A middle-of-the-pack school with patient boosters. The best place to start.' },
+  { id: 'underdog', name: 'Small-town Underdog', desc: 'Little talent and a weight room in a shed, but a loyal town that expects nothing.' },
+  { id: 'powerhouse', name: 'Hotbed Powerhouse', desc: 'Real talent, strong rivals, and boosters who count anything short of state as failure.' },
+];
+/** The stadium at kickoff: dusk sky, light towers, stands and a field running toward you. */
+const Stadium = () => (
+  <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1b2750" /><stop offset=".45" stopColor="#5a4a86" /><stop offset=".72" stopColor="#d9716a" /><stop offset=".86" stopColor="#f6b073" /></linearGradient>
+      <linearGradient id="turf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3c8a57" /><stop offset="1" stopColor="#164a31" /></linearGradient>
+      <radialGradient id="glow"><stop offset="0" stopColor="#fff8e0" stopOpacity=".95" /><stop offset=".25" stopColor="#ffeec0" stopOpacity=".4" /><stop offset="1" stopColor="#ffeec0" stopOpacity="0" /></radialGradient>
+    </defs>
+    <rect width="1200" height="800" fill="url(#sky)" />
+    <path d="M0 560q120-40 260-26t300-14 300 6 340-22v80H0z" fill="#4b3a66" /><path d="M0 580q200-26 420-12t380-10 400-6v60H0z" fill="#33294f" />
+    <path d="M0 600h380l-20-74H40L0 540zM1200 600H820l20-74h320l40 14z" fill="#28314f" />
+    {[0, 1, 2, 3, 4].map((r) => <g key={r}>{Array.from({ length: 34 }, (_, i) => { const x = 46 + i * 9.4 + (r % 2) * 4; const c = ['#e9c9a6', '#e8531f', '#f4f8f3', '#8fa3d0', '#b98a6b'][(i * 7 + r * 3) % 5]; return <g key={i}><circle cx={x} cy={536 + r * 13} r="3.3" fill={c} /><circle cx={1200 - x} cy={536 + r * 13} r="3.3" fill={['#f4f8f3', '#e9c9a6', '#8fa3d0', '#e8531f', '#c98d6e'][(i * 5 + r) % 5]} /></g>; })}</g>)}
+    <path d="M0 600h1200v200H0z" fill="#3a2f4a" />
+    <path d="M330 600h540L1330 800H-130z" fill="url(#turf)" />
+    {Array.from({ length: 11 }, (_, i) => { const k = (i / 10) ** 1.9; const y = 604 + k * 196; const half = 262 + k * 470; return <path key={i} d={`M${600 - half} ${y}H${600 + half}`} stroke="#fff" strokeOpacity={0.5 + k * 0.4} strokeWidth={1 + k * 6} />; })}
+    <path d="M330 600-130 800M870 600l460 200" stroke="#fff" strokeWidth="5" />
+    {[640, 790, 960, 1120].map((x, i) => { const h = [330, 250, 180, 110][i]; return <g key={x}><path d={`M${x} 600V${h}`} stroke="#1a2140" strokeWidth="9" /><circle cx={x} cy={h} r="150" fill="url(#glow)" /><rect x={x - 46} y={h - 24} width="92" height="44" rx="4" fill="#1a2140" />{[0, 1, 2, 3, 4, 5, 6, 7].map((j) => <circle key={j} cx={x - 34 + (j % 4) * 22.6} cy={h - 12 + Math.floor(j / 4) * 20} r="7.5" fill="#fffbe9" />)}</g>; })}
+    <path d="M600 604v-34M560 570h80M560 570v-88M640 570v-88" stroke="#f3d34a" strokeWidth="5" fill="none" />
+  </svg>
+);
+
+export function Title() {
+  const [mode, setMode] = useState<Mode>('standard'); const [coach, setCoach] = useState(''); const [arch, setArch] = useState('Developer'); const [sl, setSl] = useState<Sliders>({ ...DEFAULT_SLIDERS }); const [adv, setAdv] = useState(false); const [busy, setBusy] = useState(false);
+  const start = () => { setBusy(true); setTimeout(() => { const nm = coach.trim().split(/\s+/).filter(Boolean); setLeague(newLeague({ seed: (Math.random() * 2 ** 31) | 0, coach: nm.length > 1 ? nm.join(' ') : `Sam ${nm[0] ?? 'Holloway'}`, arch, mode, sliders: sl })); }, 30); };
+  const load = async (f?: File) => { if (!f) return; try { setLeague(parseSave(await f.text())); } catch (e) { toast(e instanceof Error ? e.message : 'That file did not load.'); } };
+  return (
+    <div className="title"><Stadium />
+      <div className="in">
+        <div><h1>Friday<br />Night Lights</h1><p className="lead" style={{ marginTop: 14 }}>Take over a high school football program. Recruit the kids down the street, hire a staff, call the big plays, and build something the town talks about for years.</p></div>
+        <form className="panel gap" style={{ gap: 16 }} onSubmit={(e) => { e.preventDefault(); start(); }}>
+          <div className="modes" role="radiogroup" aria-label="Program">{MODES.map((m) => <button type="button" role="radio" aria-checked={mode === m.id} key={m.id} className={`opt${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}><b>{m.name}</b><span>{m.desc}</span></button>)}</div>
+          <div className="modes" role="radiogroup" aria-label="Coaching style">{ARCHETYPES.HC.map((a) => <button type="button" role="radio" aria-checked={arch === a.name} key={a.name} className={`opt${arch === a.name ? ' on' : ''}`} onClick={() => setArch(a.name)}><b>{a.name}</b><span>{a.desc}</span></button>)}</div>
+          <div className="row"><label className="row"><b className="b">Coach name</b><input id="coach" type="text" maxLength={28} placeholder="Sam Holloway" value={coach} onChange={(e) => setCoach(e.target.value)} /></label>
+            <button className="btn go" disabled={busy}>{busy ? 'Building the league' : 'Take the job'}</button><button type="button" className="btn" onClick={() => setAdv(!adv)} aria-expanded={adv}>Difficulty</button>
+            <label className="btn">Load a save<input type="file" accept=".json,application/json" hidden onChange={(e) => void load(e.target.files?.[0])} /></label></div>
+          {adv && <SliderSet v={sl} set={setSl} />}
+        </form>
+      </div>
+    </div>
+  );
+}

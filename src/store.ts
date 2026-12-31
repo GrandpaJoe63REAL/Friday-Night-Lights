@@ -1,0 +1,45 @@
+import { useSyncExternalStore } from 'react';
+import { SAVE_VERSION, finishWeek, startUserGame } from './engine/season';
+import type { GameSim } from './engine/sim';
+import type { League } from './engine/types';
+
+export const ROUTES = ['home', 'inbox', 'roster', 'depth', 'gameplan', 'recruiting', 'staff', 'program', 'schedule', 'standings', 'stats', 'history', 'team', 'game', 'options'] as const;
+export type Route = (typeof ROUTES)[number];
+interface UI { L: League | null; live: GameSim | null; route: Route; player: number | null; team: number; box: number | null; toast: { id: number; text: string } | null; ready: boolean; saveOk: boolean; v: number }
+
+const ui: UI = { L: null, live: null, route: 'home', player: null, team: 0, box: null, toast: null, ready: false, saveOk: true, v: 0 };
+const subs = new Set<() => void>();
+const ping = () => { ui.v++; subs.forEach((f) => f()); };
+/** The league is one mutable object. Screens re-render whenever the version number moves. */
+export function useUI(): UI { useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => ui.v); return ui; }
+export const useLeague = () => useUI().L!;
+
+// ---------- saving: IndexedDB, because a league is about 2 MB ----------
+const db = () => new Promise<IDBDatabase>((ok, no) => { const q = indexedDB.open('friday-night-lights', 1); q.onupgradeneeded = () => q.result.createObjectStore('saves'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+async function put(v: string | null) { const d = await db(); await new Promise<void>((ok, no) => { const t = d.transaction('saves', 'readwrite'); if (v === null) t.objectStore('saves').delete('main'); else t.objectStore('saves').put(v, 'main'); t.oncomplete = () => ok(); t.onerror = () => no(t.error); }); d.close(); }
+async function get(): Promise<string | undefined> { const d = await db(); const v = await new Promise<string | undefined>((ok, no) => { const q = d.transaction('saves').objectStore('saves').get('main'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); d.close(); return v; }
+let timer = 0;
+function save() { clearTimeout(timer); timer = window.setTimeout(flush, 500); }
+async function flush() { clearTimeout(timer); try { if (ui.L) await put(JSON.stringify(ui.L)); if (!ui.saveOk) { ui.saveOk = true; ping(); } } catch { if (ui.saveOk) { ui.saveOk = false; ping(); } } }
+addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
+export function parseSave(s: string): League { const L = JSON.parse(s) as League; if (L?.v !== SAVE_VERSION || !Array.isArray(L.teams) || !L.players) throw new Error('This is not a Friday Night Lights save.'); return L; }
+
+export async function boot() {
+  try { const s = await get(); if (s) ui.L = parseSave(s); } catch { ui.saveOk = typeof indexedDB !== 'undefined'; }
+  const h = location.hash.slice(1) as Route; if (ROUTES.includes(h) && h !== 'game') ui.route = h; ui.ready = true; ping();
+}
+addEventListener('hashchange', () => { const h = (location.hash.slice(1) || 'home') as Route; if (ROUTES.includes(h) && h !== ui.route) { ui.route = h; ui.player = null; ui.box = null; ping(); } });
+
+// ---------- actions ----------
+export function setLeague(L: League | null) { ui.L = L; ui.live = null; ui.player = null; ui.box = null; if (L) save(); else void put(null).catch(() => {}); go('home'); }
+export function go(r: Route) { ui.route = r; ui.player = null; ui.box = null; if (location.hash.slice(1) !== r) location.hash = r; ping(); document.querySelector('main')?.scrollTo(0, 0); }
+export function openTeam(tid: number) { ui.team = tid; go('team'); }
+export function openPlayer(id: number | null) { ui.player = id; ping(); }
+export function openBox(id: number | null) { ui.box = id; ping(); }
+/** Runs a change on the league, saves it, and shows whatever message comes back. */
+export function act(fn: (L: League) => string | void) { if (!ui.L) return; const msg = fn(ui.L); save(); if (msg) toast(msg); else ping(); }
+export function toast(text: string) { const id = Date.now() + Math.random(); ui.toast = { id, text }; ping(); setTimeout(() => { if (ui.toast?.id === id) { ui.toast = null; ping(); } }, 4200); }
+export const redraw = ping;
+export function kickoff() { if (!ui.L) return; ui.live ??= startUserGame(ui.L); if (ui.live) go('game'); }
+export function endGame() { const s = ui.live; if (!s || !ui.L) return; ui.live = null; act((L) => finishWeek(L, s)); go('home'); }
+export function dropGame() { ui.live = null; }

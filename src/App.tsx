@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react';
+import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbox as InboxIcon, ListOrdered, Menu, Megaphone, Settings, Shirt, Trophy, UserCog, Users } from 'lucide-react';
+import { boot, dropGame, go, kickoff, act, openBox, openPlayer, useUI, type Route } from './store';
+import { me, record } from './engine/core';
+import { openMsgs } from './engine/events';
+import { advance, finishWeek, userGame } from './engine/season';
+import type { League, Phase } from './engine/types';
+import { SPRING_WEEKS } from './engine/data';
+import { Badge } from './ui/kit';
+import { Title } from './screens/Title';
+import { HomeScreen } from './screens/Home';
+import { InboxScreen } from './screens/Inbox';
+import { DepthScreen, PlayerModal, RosterScreen, TeamScreen } from './screens/Roster';
+import { GamePlanScreen } from './screens/GamePlan';
+import { RecruitingScreen } from './screens/Recruiting';
+import { ProgramScreen, StaffScreen } from './screens/Program';
+import { BoxModal, HistoryScreen, ScheduleScreen, StandingsScreen, StatsScreen } from './screens/League';
+import { GameScreen } from './screens/GameDay';
+import { OptionsScreen } from './screens/Options';
+
+const NAV: ([Route, string, typeof Home] | null)[] = [
+  ['home', 'Office', Home], ['inbox', 'Inbox', InboxIcon], null,
+  ['roster', 'Roster', Users], ['depth', 'Depth chart', ListOrdered], ['gameplan', 'Game plan', ClipboardList], ['recruiting', 'Recruiting', Megaphone], ['staff', 'Staff', UserCog], ['program', 'Program', Building2], null,
+  ['schedule', 'Schedule', CalendarDays], ['standings', 'Standings', Trophy], ['stats', 'Stats and awards', BarChart3], ['history', 'History', BookOpen], ['options', 'Options', Settings],
+];
+const PHASES: [Phase, string][] = [['PRESEASON', 'Camp'], ['REGULAR', 'Season'], ['PLAYOFFS', 'Playoffs'], ['WRAPUP', 'Awards'], ['SPRING', 'Spring'], ['SUMMER', 'Summer']];
+
+const skipTo = (L: League, stop: (L: League) => boolean) => { let n = 0; while (!stop(L) && n++ < 16) finishWeek(L); };
+function PlayButton({ L, live }: { L: League; live: boolean }) {
+  const [open, setOpen] = useState(false); const season = L.phase === 'REGULAR' || L.phase === 'PLAYOFFS'; const g = season && userGame(L);
+  useEffect(() => { if (!open) return; const f = () => setOpen(false); addEventListener('click', f); return () => removeEventListener('click', f); }, [open]);
+  if (live) return <button className="btn go" onClick={() => go('game')}>Back to the game</button>;
+  const run = (f: (L: League) => void) => { dropGame(); act(f); go('home'); };
+  if (!season) {
+    const label = { PRESEASON: 'Start the season', WRAPUP: L.wrap?.fired ? 'Pick a new job' : 'Begin spring', SPRING: L.springWeek >= SPRING_WEEKS ? 'Finish spring' : `Spring week ${L.springWeek + 1}`, SUMMER: `Open ${L.year + 1} camp`, REGULAR: '', PLAYOFFS: '' }[L.phase];
+    return <button className="btn go" disabled={!!L.wrap?.fired && L.phase === 'WRAPUP'} onClick={() => run(advance)}>{label}</button>;
+  }
+  return (
+    <div style={{ position: 'relative', display: 'flex', gap: 6 }}>
+      {g ? <button className="btn go" onClick={kickoff}>Play week {L.week}</button> : <button className="btn go" onClick={() => run(finishWeek)}>Sim week {L.week}</button>}
+      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>Sim</button>
+      {open && <div className="panel gap" role="menu" style={{ position: 'absolute', right: 0, top: 48, width: 240, zIndex: 30, boxShadow: '0 10px 30px rgba(0,0,0,.3)' }}>
+        <button className="btn" role="menuitem" onClick={() => run((l) => finishWeek(l))}>One week</button>
+        {L.phase === 'REGULAR' && <button className="btn" role="menuitem" onClick={() => run((l) => skipTo(l, (x) => x.phase !== 'REGULAR'))}>To the playoffs</button>}
+        <button className="btn" role="menuitem" onClick={() => run((l) => skipTo(l, (x) => x.phase === 'WRAPUP'))}>To season's end</button>
+        <span className="sm dim">Your coordinators make the calls in simmed games.</span>
+      </div>}
+    </div>
+  );
+}
+
+export function App() {
+  const ui = useUI(); const { L } = ui; const [menu, setMenu] = useState(false);
+  useEffect(() => { void boot(); let t = null; try { t = localStorage.getItem('fnl-theme'); } catch { /* storage can be blocked */ } if (t) document.documentElement.dataset.theme = t; }, []);
+  useEffect(() => setMenu(false), [ui.route]);
+  if (!ui.ready) return null;
+  if (!L) return <><Title />{ui.toast && <div className="toast" role="status">{ui.toast.text}</div>}</>;
+  const t = me(L); const inbox = openMsgs(L).length; const at = PHASES.findIndex(([p]) => p === L.phase); const route = ui.route === 'game' && !ui.live ? 'home' : ui.route;
+  const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen }[route];
+  return (
+    <div className="shell">
+      {menu && <div className="veil" style={{ zIndex: 45 }} onClick={() => setMenu(false)} />}
+      <aside className={`side${menu ? ' open' : ''}`}>
+        <div className="id"><Badge t={t} s={46} /><div><b>{t.town} {t.mascot}</b><span>Coach {L.coachName.split(' ').slice(-1)[0]}, {record(t)}</span></div></div>
+        <nav aria-label="Main">{NAV.map((x, i) => x ? <button key={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{x[0] === 'inbox' && inbox > 0 && <span className="pill p">{inbox}</span>}{x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}</nav>
+      </aside>
+      <main>
+        <div className="top"><button className="btn mob" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={18} /></button><b className="n" style={{ fontSize: 20 }}>{L.year}</b>
+          <div className="phase">{PHASES.map(([p, l], i) => <span key={p} className={i === at ? 'on' : i < at ? 'past' : ''}>{l}{i === at && (p === 'REGULAR' || p === 'PLAYOFFS') ? `, week ${L.week}` : i === at && p === 'SPRING' ? `, week ${L.springWeek}` : ''}</span>)}</div>
+          <div className="go">{!ui.saveOk && <span className="warn sm">Not saving here. Copy your save in Options.</span>}<PlayButton L={L} live={!!ui.live && !ui.live.done} /></div>
+        </div>
+        <Screen />
+      </main>
+      {ui.box !== null && <BoxModal id={ui.box} onClose={() => openBox(null)} />}
+      {ui.player !== null && <PlayerModal id={ui.player} onClose={() => openPlayer(null)} />}
+      {ui.toast && <div className="toast" role="status">{ui.toast.text}</div>}
+    </div>
+  );
+}
