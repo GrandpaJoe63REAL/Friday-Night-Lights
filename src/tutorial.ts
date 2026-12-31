@@ -43,7 +43,7 @@ export const LATER: Tip[] = [
 /** Tips for the live game. */
 export const GAME: Record<'play' | 'call' | 'final', { title: string; text: string; at: string }> = {
   play: { title: 'Coaching a live game', text: 'Press Play to watch, or To my next call to jump to the next big decision. Open Adjustments to change your plan between plays.', at: '.ctl' },
-  call: { title: 'Your call', text: 'The game stops for big moments. The Staff pick is the safe choice, but you are the head coach. Read the odds under each option.', at: '.decide' },
+  call: { title: 'Your call', text: 'The game stops when it needs a head coach. Read what each option does, then tap one or press its number. The Staff pick is your assistants\' advice. Use "Ask me about" to get more or fewer calls, and see how they worked out under Your calls.', at: '.decide' },
   final: { title: 'That is the ball game', text: 'The box score shows how everyone graded. Press Finish the week to go back to your office.', at: '.page .btn.go' },
 };
 

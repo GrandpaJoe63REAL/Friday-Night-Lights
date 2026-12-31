@@ -46,4 +46,6 @@ export const setBusy = (b: boolean) => { if (ui.busy !== b) { ui.busy = b; ping(
 export function celebrate(title: string, sub: string) { const id = Date.now() + Math.random(); ui.party = { id, title, sub }; ping(); setTimeout(() => { if (ui.party?.id === id) { ui.party = null; ping(); } }, 3400); }
 export function kickoff() { if (!ui.L) return; ui.live ??= startUserGame(ui.L); if (ui.live) go('game'); }
 export function endGame() { const s = ui.live; if (!s || !ui.L) return; ui.live = null; act((L) => finishWeek(L, s)); go('home'); }
+/** How often live games stop for the coach. Kept with the save, so it carries over to the next game. */
+export function setAsk(a: NonNullable<League['ask']>) { if (ui.live) ui.live.ask = a; act((L) => { L.ask = a; }); }
 export function dropGame() { ui.live = null; }

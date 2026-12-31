@@ -3,10 +3,16 @@ import { Rng, addStats, canPlay, clamp, effAt, name, roster, skill, teach } from
 import { DEF_POS, depthFor, schemeBonus, schemeFit, slotsFor, unitsOf, type Units } from './depth';
 import type { Box, Drive, Game, GamePlan, League, PBox, PlayLog, Player, Pos, StatKey, Stats, Team, TeamBox } from './types';
 import { POSITIONS } from './types';
+import { answerMoment, moment } from './moments';
 
 export interface DecisionOption { id: string; label: string; detail: string }
 export interface Decision { kind: string; title: string; prompt: string; options: DecisionOption[]; rec: string }
-type AskLevel = 'all' | 'key' | 'none';
+/** few: only the biggest calls. key: those plus coaching moments, spaced out. all: nearly every chance to coach. */
+export type AskLevel = 'all' | 'key' | 'few' | 'none';
+/** One answered call, kept so the coach can look back at it. `at` is the play log length when it was made. */
+export interface CallNote { q: number; clk: number; ot: number; title: string; pick: string; staff: boolean; at: number; wp: number }
+interface Force { depth?: 'short' | 'mid' | 'deep'; air?: number; comp?: number; int?: number; sack?: number; burst?: number }
+const NONE: Stats = {};
 
 const newBox = (): TeamBox => ({ pts: 0, q: [0, 0, 0, 0], fd: 0, plays: 0, ry: 0, ra: 0, py: 0, pc: 0, pa: 0, to: 0, sk: 0, pen: 0, penY: 0, top: 0, t3: 0, t3m: 0, t4: 0, t4m: 0, rz: 0, rztd: 0 });
 
@@ -14,6 +20,7 @@ interface Side {
   t: Team; plan: GamePlan; depth: Record<Pos, number[]>; box: TeamBox; tired: Map<number, number>;
   on: Record<Pos, Player[]>; u: Units; off: number; def: number; sk: (id: string) => number;
   to: number; practice: { run: number; pass: number; rund: number; passd: number; st: number }; dis: number; half2: number; bench: Set<number>;
+  /** Out for the whole game by the coach's choice. */ sat: Set<number>; /** A short-lived emotional lift that fades with every snap. */ lift: number;
 }
 export const fgProb = (kick: number, dist: number) => clamp(1.16 - (dist - 17) * 0.0275 + (kick - 50) * 0.008 - (dist > 42 ? (dist - 42) * 0.02 : 0), 0.02, 0.97);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -29,16 +36,20 @@ export class GameSim {
   decision: Decision | null = null; ask: AskLevel = 'key'; userSide = -1;
   private stats = new Map<number, Stats>(); private pts = new Map<number, number>();
   private drive: Drive | null = null; private call: string | null = null; private mode: string | null = null; private defMode: string | null = null;
-  private kick: { by: number; free?: boolean } | null = null; private opener = 0; private asked = new Set<string>(); private rzCount = false;
+  private kick: { by: number; free?: boolean } | null = null; opener = 0; private asked = new Set<string>(); private rzCount = false;
   private otTurn = 0; pat: number | null = null;
+  // Coaching moments (see moments.ts)
+  calls: CallNote[] = []; lastAsk = -9; tossOpen = false; dinged = -1; risky = new Set<number>(); badFlag = false; sudden = false; unanswered = 0; mood = new Map<number, number>();
+  oCall: string | null = null; dCall: string | null = null; stCall: string | null = null; feed: { id: number; until: number } | null = null; shadow = -1; clockPlan: 'use' | 'hold' | null = null; private uses = new Map<string, number>();
 
   constructor(public L: League, public game: Game, seed: number, interactive = false) {
     this.r = new Rng(seed);
     this.s = [this.side(game.home, 0), this.side(game.away, 1)];
+    if (interactive) { this.ask = L.ask ?? 'key'; this.tossOpen = true; }
     if (interactive) this.userSide = game.home === L.user ? 0 : game.away === L.user ? 1 : -1;
     this.opener = this.r.chance(0.5) ? 0 : 1;
     this.kick = { by: 1 - this.opener };
-    this.log('info', 0, `${this.s[this.opener].t.town} wins the toss and will receive.`);
+    this.log('info', 0, `${this.s[this.opener].t.town} wins the toss${this.opener === this.userSide ? '.' : ' and will receive.'}`);
   }
 
   private side(tid: number, i: number): Side {
@@ -59,7 +70,7 @@ export class GameSim {
     const side: Side = {
       t, plan, depth: depthFor(L, t), box: newBox(), tired, on: {} as Side['on'], u: {} as Units,
       off: base + schemeBonus(fit.off, t.fam[plan.off] ?? 30), def: base + schemeBonus(fit.def, t.fam[plan.def] ?? 30), sk, to: 3, practice: pr,
-      dis: ps.reduce((a, p) => a + p.r.dis, 0) / Math.max(1, ps.length), half2: sk('hc_adjust') * 0.9, bench: new Set(),
+      dis: ps.reduce((a, p) => a + p.r.dis, 0) / Math.max(1, ps.length), half2: sk('hc_adjust') * 0.9, bench: new Set(), sat: new Set(), lift: 0,
     };
     // Teenagers: every team has good and bad Fridays.
     side.off += this.r.norm(0, 2.6); side.def += this.r.norm(0, 2.6);
@@ -69,13 +80,13 @@ export class GameSim {
   }
 
   /** Picks who is on the field. Tired starters come out sooner on teams that rotate heavily. */
-  private lineup(s: Side) {
+  lineup(s: Side) {
     const slots = slotsFor(s.plan); const limit = 88 - s.plan.rot * 0.5; const usedO = new Set<number>(); const usedD = new Set<number>();
     for (const pos of POSITIONS) {
       const used = DEF_POS.includes(pos) ? usedD : usedO;
       const ok = s.depth[pos].map((id) => this.L.players[id]).filter((p) => p && canPlay(p) && !used.has(p.id) && !this.injuries.some((x) => x.id === p.id));
-      const fresh = pos === 'QB' || pos === 'K' ? ok.filter((p) => !s.bench.has(p.id)) : ok.filter((p) => (s.tired.get(p.id) ?? 0) < limit && !s.bench.has(p.id));
-      const pick = [...fresh, ...ok.filter((p) => !fresh.includes(p))].slice(0, slots[pos]);
+      const fresh = pos === 'QB' || pos === 'K' ? ok.filter((p) => !s.bench.has(p.id) && !s.sat.has(p.id)) : ok.filter((p) => (s.tired.get(p.id) ?? 0) < limit && !s.bench.has(p.id) && !s.sat.has(p.id));
+      const pick = [...fresh, ...ok.filter((p) => !fresh.includes(p)).sort((a, b) => +s.sat.has(a.id) - +s.sat.has(b.id))].slice(0, slots[pos]);
       if (pick.length < slots[pos]) { // out of bodies: someone plays out of position
         const spare = roster(this.L, s.t.tid).filter((p) => canPlay(p) && !used.has(p.id) && !pick.includes(p) && p.pos !== 'QB' && !this.injuries.some((x) => x.id === p.id)).sort((a, b) => effAt(b, pos) - effAt(a, pos));
         pick.push(...spare.slice(0, slots[pos] - pick.length));
@@ -103,12 +114,28 @@ export class GameSim {
   get kicking() { return this.kick !== null; }
   get kickBy() { return this.kick?.by ?? -1; }
   /** Rest a player for a few drives, or send him back in. */
-  bench(id: number, out: boolean) { const s = this.s[this.userSide]; if (out) s.bench.add(id); else s.bench.delete(id); this.lineup(s); }
+  bench(id: number, out: boolean) { const s = this.s[this.userSide]; if (out) s.bench.add(id); else { s.bench.delete(id); s.sat.delete(id); } this.lineup(s); }
+  // ---- used by moments.ts ----
+  used(k: string) { return this.uses.get(k) ?? 0; }
+  usedAny(k: string) { return this.uses.has(k); }
+  use(k: string) { this.uses.set(k, this.used(k) + 1); }
+  statsOf(id: number): Stats { return this.stats.get(id) ?? NONE; }
+  note(text: string, big = false) { this.log('info', 0, text, big); }
+  clockText() { return clock(this.clk); }
+  get drivePlays() { return this.drive?.plays ?? 0; }
+  setMode(m: string) { this.mode = m; }
+  setDefMode(m: string) { this.defMode = m; }
+  setToss(receive: boolean) { this.opener = receive ? this.userSide : 1 - this.userSide; this.kick = { by: 1 - this.opener }; }
+  /** Walks off a penalty against the user's team without using up the down. */
+  markOff(n: number) {
+    const b = this.s[this.userSide].box; b.pen++; if (this.off === this.userSide) { const y = Math.min(n, Math.floor(this.yl / 2)); b.penY += y; this.yl -= y; this.dist += y; }
+    else { const y = Math.min(n, Math.floor((100 - this.yl) / 2)); b.penY += y; this.yl += y; this.dn = 1; this.dist = Math.min(10, 100 - this.yl); this.O.box.fd++; }
+  }
   get O() { return this.s[this.off]; }
   get D() { return this.s[1 - this.off]; }
   get lead() { return this.O.box.pts - this.D.box.pts; }
   get late() { return (this.q === 2 || this.q === 4) && this.clk <= 120; }
-  private spot() { const y = Math.round(this.yl); return y === 50 ? 'midfield' : y < 50 ? `the ${this.O.t.abbr} ${y}` : `the ${this.D.t.abbr} ${100 - y}`; }
+  spot() { const y = Math.round(this.yl); return y === 50 ? 'midfield' : y < 50 ? `the ${this.O.t.abbr} ${y}` : `the ${this.D.t.abbr} ${100 - y}`; }
   downText() { if (this.pat !== null) return 'Try for the extra point'; if (this.kick) return 'Kickoff'; const n = ['1st', '2nd', '3rd', '4th'][this.dn - 1]; return `${n} & ${this.yl + this.dist >= 100 ? 'goal' : Math.max(1, Math.round(this.dist))} at ${this.spot()}`; }
 
   // ---- decisions ----
@@ -116,7 +143,8 @@ export class GameSim {
     if (this.userSide < 0 || this.ask === 'none' || (level === 'all' && this.ask !== 'all') || this.asked.has(key)) return false;
     this.asked.add(key); return true;
   }
-  private needDecision(): Decision | null {
+  private needDecision(): Decision | null { const d = (this.tossOpen ? null : this.bigCall()) ?? moment(this); this.tossOpen = false; return d; }
+  private bigCall(): Decision | null {
     if (this.userSide < 0) return null; const mineO = this.off === this.userSide; const dk = `${this.q}:${this.plays.length}`;
     if (this.kick) {
       if (this.kick.by === this.userSide && !this.kick.free && this.q === 4 && this.clk < 240 && this.s[this.userSide].box.pts < this.s[1 - this.userSide].box.pts && this.want(`ons${dk}`))
@@ -142,6 +170,7 @@ export class GameSim {
           const opts: DecisionOption[] = [{ id: 'go', label: 'Go for it', detail: `About a ${Math.round(this.goProb() * 100)}% chance to gain ${need}.` }];
           if (fg <= 55) opts.push({ id: 'fg', label: `${Math.round(fg)}-yard field goal`, detail: `${Math.round(this.kickProb(fg) * 100)}% chance for 3 points.` });
           if (this.yl < 72 && !this.ot) opts.push({ id: 'punt', label: 'Punt', detail: 'Make them drive the long way.' });
+          if (this.yl < 72 && this.yl > 15 && !this.ot && this.dist <= 8 && !this.used('fake')) opts.push({ id: 'fake', label: 'Fake the punt', detail: `About a ${Math.round(this.fakeProb() * 100)}% chance to get it. You can only surprise them once.` });
           const rec = this.aiFourth(0.5); return { kind: 'fourth', title: `4th & ${need}`, prompt: `Ball on ${this.spot()}. ${this.lead === 0 ? 'Tied game' : this.lead > 0 ? `You lead by ${this.lead}` : `You trail by ${-this.lead}`}, ${this.ot ? 'overtime' : `${clock(this.clk)} left in the ${['1st', '2nd', '3rd', '4th'][this.q - 1]}`}.`, options: opts, rec: opts.some((o) => o.id === rec) ? rec : 'go' };
         }
       }
@@ -169,6 +198,11 @@ export class GameSim {
   }
   choose(id: string) {
     const d = this.decision; if (!d) return; this.decision = null; const me = this.s[this.userSide];
+    const pick = d.options.find((o) => o.id === id); this.calls.push({ q: this.q, clk: this.clk, ot: this.ot, title: d.title, pick: pick?.label ?? id, staff: id === d.rec, at: this.plays.length, wp: this.userSide === 0 ? this.winProb() : 1 - this.winProb() });
+    this.answer(d, id, me); this.lastAsk = this.plays.length;
+  }
+  private answer(d: Decision, id: string, me: Side) {
+    if (answerMoment(this, d.kind, id)) return;
     if (d.kind === 'halftime') {
       if (id === 'rund') me.practice.rund += 2.5; else if (id === 'passd') me.practice.passd += 2.5; else if (id === 'off') { me.practice.run += 1.4; me.practice.pass += 1.4; }
       else { const v = this.r.range(-1, 3); me.off += v; me.def += v; this.log('info', 0, v > 1 ? 'The locker room is loud. Your team sprints out for the third quarter.' : v > 0 ? 'The speech lands. Heads are up.' : 'The speech falls flat. A few players stare at the floor.'); }
@@ -214,12 +248,12 @@ export class GameSim {
   }
   private finish() { this.done = true; this.kick = null; this.pat = null; const [h, a] = this.s; this.log('info', 0, `Final: ${h.t.town} ${h.box.pts}, ${a.t.town} ${a.box.pts}${this.ot ? ` (${this.ot > 1 ? this.ot : ''}OT)` : ''}.`, true); }
   private beginDrive() {
-    this.drive = { off: this.off, q: this.ot ? 5 : this.q, clk: this.clk, start: Math.round(this.yl), end: 0, plays: 0, yds: 0, time: 0, res: '' }; this.rzCount = false; this.mode = null; this.defMode = null;
+    this.drive = { off: this.off, q: this.ot ? 5 : this.q, clk: this.clk, start: Math.round(this.yl), end: 0, plays: 0, yds: 0, time: 0, res: '' }; this.rzCount = false; this.mode = null; this.defMode = null; this.oCall = null; this.dCall = null; this.stCall = null; if (this.off !== this.userSide) this.sudden = false;
     const n = this.drives.length; if (n % 4 === 0) this.s.forEach((s) => s.bench.clear()); this.lineup(this.s[0]); this.lineup(this.s[1]);
   }
   private endDrive(res: string) { if (!this.drive) return; const d = this.drive; d.end = Math.round(this.yl); d.res = res; d.time = Math.max(0, d.time); if (d.plays || res === 'Touchdown') this.drives.push(d); this.drive = null; }
   private give(to: number, yl: number) { if (this.ot) return this.otNext(); this.off = to; this.yl = clamp(yl, 1, 99); this.dn = 1; this.dist = Math.min(10, 100 - this.yl); this.beginDrive(); }
-  private score(side: number, n: number) { const b = this.s[side].box; b.pts += n; if (this.ot) { b.q[3 + this.ot] = (b.q[3 + this.ot] ?? 0) + n; this.s[1 - side].box.q[3 + this.ot] ??= 0; } else b.q[this.q - 1] += n; }
+  private score(side: number, n: number) { const b = this.s[side].box; b.pts += n; if (side === this.userSide) this.unanswered = 0; else this.unanswered += n; if (this.ot) { b.q[3 + this.ot] = (b.q[3 + this.ot] ?? 0) + n; this.s[1 - side].box.q[3 + this.ot] ??= 0; } else b.q[this.q - 1] += n; }
 
   private burn(sec: number) {
     if (this.ot) return; const t = Math.min(sec, this.clk); this.clk -= t; this.O.box.top += t; if (this.drive) this.drive.time += t;
@@ -230,7 +264,8 @@ export class GameSim {
     if (!stops || mercy) {
       const hurry = this.mode === 'hurry' || (this.late && this.lead < 0 && this.q === 4 && this.mode !== 'normal' && this.mode !== 'milk');
       let gap = hurry ? this.r.range(9, 15) : this.mode === 'milk' || (this.q === 4 && this.lead > 0 && this.clk < 420) ? this.r.range(34, 40) : 37 - O.plan.tempo * 0.17 + this.r.range(-3, 3);
-      if (!mercy && this.late && this.q === 4 && this.lead > 0 && D.to > 0 && this.lead <= 16) { D.to--; gap = 1; this.log('info', 0, `Timeout, ${D.t.town}. ${D.to} left.`); }
+      const plan = this.off !== this.userSide ? this.clockPlan : null; // the coach decides when to spend timeouts on defense
+      if (!mercy && (plan ? plan === 'use' && this.clk < 240 : this.late) && this.q === 4 && this.lead > 0 && D.to > 0 && this.lead <= 16) { D.to--; gap = 1; this.log('info', 0, `Timeout, ${D.t.town}. ${D.to} left.`); }
       else if (!mercy && this.late && hurry && O.to > 0 && this.clk < 60) { O.to--; gap = 1; }
       s += gap;
     }
@@ -244,7 +279,8 @@ export class GameSim {
   private hurt(s: Side, who: Player[]) {
     for (const p of who) {
       const sl = this.L.sliders.injuries / 50; const mine = s.t.tid === this.L.user;
-      const rate = 0.0042 * sl * (1.25 - s.t.fac.training * 0.05) * (1 - s.sk('sc_inj') * 0.1) * (1 + (s.tired.get(p.id) ?? 0) / 110) * (1.2 - s.t.equip * 0.1) * (mine && this.L.plan.load === 'hard' ? 1.2 : 1);
+      const rate = 0.0042 * sl * (1.25 - s.t.fac.training * 0.05) * (1 - s.sk('sc_inj') * 0.1) * (1 + (s.tired.get(p.id) ?? 0) / 110) * (1.2 - s.t.equip * 0.1) * (mine && this.L.plan.load === 'hard' ? 1.2 : 1) * (this.risky.has(p.id) ? 4 : 1);
+      if (mine && this.userSide >= 0 && this.dinged < 0 && this.used('ding') < 2 && this.asksMoments && !this.risky.has(p.id) && this.r.chance(rate * 0.9)) { this.use('ding'); this.dinged = p.id; }
       if (!this.r.chance(rate) || this.injuries.some((x) => x.id === p.id)) continue;
       const k = this.r.weighted(INJURIES, (x) => x.w); const inj = { name: k.name, weeks: this.r.int(k.min, k.max) };
       this.injuries.push({ id: p.id, tid: s.t.tid, name: name(p), inj }); this.log('info', 0, `${name(p)} (${s.t.abbr}) is hurt and walks off. ${inj.weeks > 5 ? 'It looks serious.' : ''}`.trim(), true); this.lineup(s);
@@ -254,10 +290,11 @@ export class GameSim {
     const w = { run: { DL: 1.1, LB: 1.6, DB: 0.6 }, short: { DL: 0.15, LB: 1.3, DB: 1.4 }, deep: { DL: 0, LB: 0.3, DB: 2 } }[kind] as Record<string, number>;
     const c = DEF_POS.flatMap((pos) => this.D.on[pos].map((p) => ({ p, w: w[pos] * (20 + p.r.tck) }))); return c.length ? this.r.weighted(c, (x) => x.w).p : undefined;
   }
-  private units() {
+  private get asksMoments() { return this.ask === 'key' || this.ask === 'all'; }
+  units() {
     const O = this.O; const D = this.D; const red = this.yl >= 80; const q4 = this.q === 4 && !this.ot;
-    let o = O.off + (red ? O.sk('oc_red') * 1.2 : 0) + (this.late ? O.sk('oc_2min') * 2 : 0);
-    const d = D.def + (red ? D.sk('dc_wall') * 1.2 : 0) + (q4 ? D.sk('dc_close') * 1.2 : 0);
+    let o = O.off + O.lift + (red ? O.sk('oc_red') * 1.2 : 0) + (this.late ? O.sk('oc_2min') * 2 : 0);
+    const d = D.def + D.lift + (red ? D.sk('dc_wall') * 1.2 : 0) + (q4 ? D.sk('dc_close') * 1.2 : 0);
     if (red) o -= 1;
     const dd = DEFENSES[D.plan.def]; const key = D.plan.key; const lean = O.plan.run > 58 ? 'run' : O.plan.run < 42 ? 'pass' : 'balanced';
     const film = 1 + D.t.fac.film * 0.13; const kr = key === 'run' ? film : key === 'pass' ? -film : 0; const right = key === 'balanced' ? 0 : key === lean ? 0.5 : -0.4;
@@ -268,8 +305,9 @@ export class GameSim {
     };
   }
   private goProb() { const u = this.units(); const e = Math.max(u.run, u.pass); return clamp(0.74 - this.dist * 0.052 + e * 0.012, 0.05, 0.9); }
+  private fakeProb() { return clamp(0.6 - this.dist * 0.035 + this.O.sk('st_cov') * 0.03 + this.O.practice.st * 0.01, 0.2, 0.7); }
   private kickProb(d: number) { const k = this.O.on.K[0]; const late = this.q === 4 && this.clk < 300; return clamp(fgProb(k ? k.ovr : 20, d) + this.O.sk('st_kick') * 0.04 + (late ? this.O.sk('st_ice') * 0.05 - 0.04 : 0) + this.O.practice.st * 0.005, 0.02, 0.98); }
-  private aiFourth(aggr: number): string {
+  aiFourth(aggr: number): string {
     const fg = 117 - this.yl; const p = this.goProb(); const l = this.lead; const end = this.q === 4;
     if (this.ot) return l < -3 || (l < 0 && this.otTurn % 2 === 1 && l !== -3) ? 'go' : this.otTurn % 2 === 1 || p < 0.6 ? 'fg' : 'go';
     if (end && this.clk < 240 && l < 0) { if (l >= -3 && fg <= 45) return 'fg'; if (this.clk < 170 || this.yl > 40 || l < -8) return 'go'; }
@@ -284,41 +322,55 @@ export class GameSim {
     const O = this.O; const D = this.D; const r = this.r; if (!this.drive) this.beginDrive();
     if (this.dn === 4) {
       O.t.agg.fourth++; const c = this.call ?? this.aiFourth(O.plan.aggr / 100); this.call = null;
-      if (c === 'punt') return this.punt(); if (c === 'fg') return this.fieldGoal();
+      if (c === 'punt') return this.punt(); if (c === 'fg') return this.fieldGoal(); if (c === 'fake') return this.fakePunt();
       O.box.t4++; O.t.agg.fourthGo++; this.log('info', 0, `${O.t.town} is going for it on 4th & ${Math.max(1, Math.round(this.dist))}.`);
     }
     if (this.yl >= 80 && !this.rzCount) { this.rzCount = true; O.box.rz++; }
     // penalties
     const flag = 0.058 * (1.3 - (O.dis + D.dis) / 340) * (1 - (O.sk('hc_straight') + D.sk('hc_straight')) * 0.06);
-    if (r.chance(flag)) return this.penalty();
-    const u = this.units(); const blitz = this.defMode === 'blitz' ? 78 : this.defMode === 'prevent' ? 8 : D.plan.blitz; const prevent = this.defMode === 'prevent';
+    const oc = this.oCall; const dc = this.dCall ?? this.defMode; if (!oc && r.chance(flag)) return this.penalty();
+    this.oCall = null; this.dCall = null; this.s.forEach((s) => (s.lift *= 0.96));
+    const u = this.units(); if (dc === 'box') { u.run -= 10; u.pass += 9; } if (dc === 'cover') { u.pass -= 7; u.run += 12; } if (this.mode === 'decoy') u.pass += 6;
+    const blitz = dc === 'blitz' ? (this.dCall === null && this.defMode !== 'blitz' ? 170 : 78) : this.defMode === 'prevent' ? 8 : D.plan.blitz; const prevent = this.defMode === 'prevent';
     // run or pass
     let run = O.plan.run / 100 + 0.07;
     if (this.dn === 3 || this.dn === 4) run += this.dist <= 2 ? 0.25 : this.dist >= 7 ? -0.42 : -0.12; if (this.dn === 2 && this.dist >= 9) run -= 0.1;
     if (this.q === 4 && !this.ot) { if (this.lead > 8) run += 0.2; if (this.lead < -8) run -= 0.3; if (this.clk < 240 && this.lead < 0) run -= 0.35; if (this.clk < 240 && this.lead > 0) run += 0.35; }
     if (this.mode === 'pound') run += 0.3; if (this.mode === 'air') run -= 0.32; if (this.mode === 'milk') run = 0.96; if (this.mode === 'hurry') run -= 0.4;
+    const hot = this.feed && this.off === this.userSide && this.feed.until > this.drives.length ? this.L.players[this.feed.id] : null; if (hot) run += hot.pos === 'RB' ? 0.15 : -0.15;
     O.box.plays++; this.drive!.plays++; const third = this.dn === 3; if (third) O.box.t3++;
     const isBlitz = r.chance(blitz / 170); if (isBlitz) D.t.agg.blitz++;
+    if (oc) {
+      if (oc === 'power') return this.runPlay({ run: u.run + 2 }, isBlitz, 'power');
+      if (oc === 'draw') return this.runPlay({ run: u.run + (isBlitz ? 12 : 4) }, false, 'draw');
+      const f: Force = oc === 'sticks' ? { depth: this.dist > 7 ? 'mid' : 'short', air: this.dist + r.range(-1, 2), comp: this.dist > 7 ? -0.012 * (this.dist - 8) : -0.02 * Math.max(0, this.dist - 2) }
+        : oc === 'screen' ? { depth: 'short', air: r.range(-3, 1), comp: 0.11, int: -0.012, sack: 0.35, burst: isBlitz ? 0.3 : 0.07 }
+        : oc === 'flea' ? { depth: 'deep', comp: 0.1, int: 0.03, sack: 1.8 } : oc === 'shot+' ? { depth: 'deep', comp: 0.07 } : { depth: 'deep', comp: this.dn === 3 && this.dist <= 3 ? 0.07 : 0, sack: 1.15 };
+      return this.passPlay(u, isBlitz, prevent, f, oc === 'flea' ? 'Flea flicker! ' : oc === 'screen' ? 'Screen pass. ' : '');
+    }
     if (r.chance(clamp(run, 0.05, 0.96))) this.runPlay(u, isBlitz); else this.passPlay(u, isBlitz, prevent);
   }
 
   private gain(y: number): 'td' | 'safety' | 'ok' { this.yl += y; if (this.yl >= 100) { this.yl = 100; return 'td'; } if (this.yl <= 0) { this.yl = 0; return 'safety'; } return 'ok'; }
 
-  private runPlay(u: { run: number }, blitz: boolean) {
+  /** The share of touches the coach asked for, or that the defense takes away. */
+  private touches(p: Player) { return (this.off === this.userSide && this.feed?.id === p.id ? (this.feed.until > this.drives.length ? 3 : this.mode === 'decoy' ? 0.4 : 1) : 1) * (this.off !== this.userSide && this.shadow === p.id ? 0.6 : 1); }
+  private runPlay(u: { run: number }, blitz: boolean, how?: 'power' | 'draw') {
     const O = this.O; const D = this.D; const r = this.r; const qb = O.on.QB[0]; const off = O.plan.off;
     const qbShare = off === 'Option' ? 0.36 : off === 'Spread' ? 0.2 : off === 'Air Raid' ? 0.15 : 0.07;
-    const c = r.chance(qbShare) || !O.on.RB.length ? qb : r.weighted(O.on.RB, (p) => Math.pow(Math.max(10, effAt(p, 'RB')), 2) * (O.on.RB[0] === p ? 2 : 1));
+    const c = (!how && r.chance(qbShare)) || !O.on.RB.length ? qb : r.weighted(O.on.RB, (p) => Math.pow(Math.max(10, effAt(p, 'RB')), 2) * (O.on.RB[0] === p ? 2 : 1) * this.touches(p));
     if (!c) return this.passPlay({ pass: 0, rush: 0 }, blitz, false);
+    if (this.off !== this.userSide && this.shadow >= 0) u = { run: u.run + (this.shadow === c.id ? -12 : 3) };
     const clk = this.q === 4 && this.lead > 0 ? 1 + O.sk('oc_clock') * 0.05 : 1;
-    let y = r.norm(3.3 + u.run * 0.1 + (blitz ? -0.4 : 0), 3.1) * clk;
-    const burst = clamp(0.085 + u.run * 0.0035 + (c.r.spd - 50) * 0.0014 + (blitz ? 0.03 : 0), 0.02, 0.26);
+    let y = r.norm(3.3 + u.run * 0.1 + (blitz ? -0.4 : 0), how === 'power' ? 2 : 3.1) * clk;
+    const burst = clamp(0.085 + u.run * 0.0035 + (c.r.spd - 50) * 0.0014 + (blitz ? 0.03 : 0), 0.02, 0.26) * (how === 'power' ? 0.4 : 1);
     if (r.chance(burst)) y += r.range(4, 12) + (r.chance(0.32 + (c.r.spd - 50) * 0.006) ? r.range(8, 55) : 0);
     y = Math.round(clamp(y, -6, 99)); const tk = this.pickTackler(y > 9 ? 'deep' : 'run'); y = Math.min(y, Math.ceil(100 - this.yl)); y = Math.max(y, -Math.ceil(this.yl));
     this.tire(O, true, [c]); this.tire(D, false, tk ? [tk] : []);
     O.t.agg.runs++; O.t.agg.ry += y; D.t.agg.ory += y; O.box.ra++; O.box.ry += y; this.drive!.yds += y;
     this.st(c, { ra: 1, ry: y }, (y - 3.6) * 0.75); O.on.OL.forEach((p) => this.st(p, r.chance(0.05 * p.r.str / 50) && y > 3 ? { pan: 1 } : {}, (y - 3.6) * 0.16 + (p.ovr - 48) * 0.006));
     D.on.DL.concat(D.on.LB).forEach((p) => this.st(p, {}, (3.6 - y) * 0.09));
-    const nm = name(c); const where = r.pick(['up the middle', 'off left tackle', 'off right tackle', 'around the left end', 'around the right end', 'on the counter', off === 'Option' && c === qb ? 'on the keeper' : 'on the sweep', off === 'Wing-T' ? 'on the buck sweep' : 'through the B gap']);
+    const nm = name(c); const where = how === 'power' ? 'powers ahead' : how === 'draw' ? 'on the draw' : r.pick(['up the middle', 'off left tackle', 'off right tackle', 'around the left end', 'around the right end', 'on the counter', off === 'Option' && c === qb ? 'on the keeper' : 'on the sweep', off === 'Wing-T' ? 'on the buck sweep' : 'through the B gap']);
     const res = this.gain(y);
     if (res === 'td') return this.touchdown(c, `${nm} ${where} for ${y} yard${y === 1 ? '' : 's'}. TOUCHDOWN!`, y, { rtd: 1 });
     if (r.chance(0.014 * (1.3 - c.r.hnd / 170) * (1 - O.sk('oc_ball') * 0.1) * (1 + D.sk('dc_hawk') * 0.1) * (1 + D.plan.aggr * 0.002))) {
@@ -330,36 +382,37 @@ export class GameSim {
     const oob = r.chance(0.12); this.after(y, 'run', `${nm} ${where} for ${y === 0 ? 'no gain' : y < 0 ? `a loss of ${-y}` : `${y} yard${y === 1 ? '' : 's'}`}${tk && r.chance(0.6) ? `, tackled by ${tk.first[0]}. ${tk.last}` : ''}.`, oob); this.hurt(O, [c]); if (tk) this.hurt(D, [tk]);
   }
 
-  private passPlay(u: { pass: number; rush: number }, blitz: boolean, prevent: boolean) {
+  private passPlay(u: { pass: number; rush: number }, blitz: boolean, prevent: boolean, f: Force = {}, lead = '') {
     const O = this.O; const D = this.D; const r = this.r; const qb = O.on.QB[0]; if (!qb) { this.after(0, 'pass', 'Incomplete.', true); return; }
     O.t.agg.passes++; this.tire(O, true, [qb]); this.tire(D, false, []);
-    const sackP = clamp(0.06 + u.rush * 0.0016 + (blitz ? 0.055 + D.sk('dc_blitz') * 0.01 : 0) - (qb.r.pkt - 50) * 0.0011, 0.015, 0.24) * (1 + D.sk('dc_blitz') * 0.05) * (prevent ? 0.5 : 1);
+    const sackP = clamp(0.06 + u.rush * 0.0016 + (blitz ? 0.055 + D.sk('dc_blitz') * 0.01 : 0) - (qb.r.pkt - 50) * 0.0011, 0.015, 0.24) * (1 + D.sk('dc_blitz') * 0.05) * (prevent ? 0.5 : 1) * (f.sack ?? 1);
     if (r.chance(sackP)) {
       const y = Math.max(-r.int(3, 10), -Math.ceil(this.yl)); const c = [...D.on.DL.map((p) => ({ p, w: p.r.prs * 1.5 })), ...D.on.LB.map((p) => ({ p, w: p.r.prs * (blitz ? 1.5 : 0.7) }))]; const k = c.length ? r.weighted(c, (x) => x.w).p : undefined;
       this.st(qb, { sk: 1 }, -2.5); this.st(k, { tk: 1, tfl: 1, sck: 1 }, 7); O.on.OL.forEach((p) => this.st(p, {}, -1.4)); O.box.sk++; O.box.py += y; O.t.agg.py += y; this.drive!.yds += y;
       if (this.gain(y) === 'safety') return this.safety(`${name(qb)} is sacked in the end zone${k ? ` by ${name(k)}` : ''}. SAFETY!`);
-      this.after(y, 'sack', `${name(qb)} is SACKED${k ? ` by ${name(k)}` : ''} for a loss of ${-y}.`, false); this.hurt(O, [qb]); return;
+      this.after(y, 'sack', `${lead}${name(qb)} is SACKED${k ? ` by ${name(k)}` : ''} for a loss of ${-y}.`, false); this.hurt(O, [qb]); return;
     }
     const tg = [...O.on.WR.map((p) => ({ p, pos: 'WR' as Pos, w: 1.5 })), ...O.on.TE.map((p) => ({ p, pos: 'TE' as Pos, w: 1.1 })), ...O.on.RB.map((p) => ({ p, pos: 'RB' as Pos, w: 0.4 }))].filter((x) => x.p !== qb);
     if (!tg.length) { this.after(0, 'pass', 'Thrown away.', true); return; }
-    const T = r.weighted(tg, (x) => x.w * Math.pow(Math.max(10, effAt(x.p, x.pos)), 1.6)); const w = T.p;
-    const deepP = clamp(O.plan.deep / 260 + (this.mode === 'hurry' ? 0.06 : 0) - (this.yl > 80 ? 0.15 : 0), 0.03, 0.45); const depth = r.chance(deepP) ? 'deep' : r.chance(0.4) ? 'mid' : 'short';
-    const air = depth === 'deep' ? r.range(20, 42) : depth === 'mid' ? r.range(9, 18) : r.range(0, 7);
-    const comp = clamp({ short: 0.67, mid: 0.52, deep: 0.31 }[depth] + u.pass * 0.0095 + (effAt(w, T.pos) - 50) * 0.002 + (depth === 'deep' ? (qb.r.thp - 50) * 0.003 : 0) + (blitz ? -0.03 : 0) + (prevent ? (depth === 'deep' ? -0.16 : 0.12) : 0), 0.08, 0.92);
+    const T = r.weighted(tg, (x) => x.w * Math.pow(Math.max(10, effAt(x.p, x.pos)), 1.6) * this.touches(x.p)); const w = T.p;
+    const sh = this.off !== this.userSide && this.shadow >= 0 ? (this.shadow === w.id ? -0.12 : 0.025) : 0;
+    const deepP = clamp(O.plan.deep / 260 + (this.mode === 'hurry' ? 0.06 : 0) - (this.yl > 80 ? 0.15 : 0), 0.03, 0.45); const depth = f.depth ? f.depth : r.chance(deepP) ? 'deep' : r.chance(0.4) ? 'mid' : 'short';
+    const air = f.air !== undefined ? f.air : depth === 'deep' ? r.range(20, 42) : depth === 'mid' ? r.range(9, 18) : r.range(0, 7);
+    const comp = clamp({ short: 0.67, mid: 0.52, deep: 0.31 }[depth] + u.pass * 0.0095 + (effAt(w, T.pos) - 50) * 0.002 + (depth === 'deep' ? (qb.r.thp - 50) * 0.003 : 0) + (blitz ? -0.03 : 0) + (prevent ? (depth === 'deep' ? -0.16 : 0.12) : 0) + (f.comp ?? 0) + sh, 0.08, 0.92);
     const cover = this.pickTackler(depth === 'short' ? 'short' : 'deep'); O.box.pa++; this.st(w, { tgt: 1 });
-    const intP = clamp({ short: 0.021, mid: 0.038, deep: 0.062 }[depth] - u.pass * 0.0011 - (qb.r.cmp - 50) * 0.0003, 0.006, 0.12) * (1 - O.sk('oc_ball') * 0.1) * (1 + D.sk('dc_hawk') * 0.1);
+    const intP = clamp({ short: 0.021, mid: 0.038, deep: 0.062 }[depth] - u.pass * 0.0011 - (qb.r.cmp - 50) * 0.0003 + (f.int ?? 0), 0.006, 0.14) * (1 - O.sk('oc_ball') * 0.1) * (1 + D.sk('dc_hawk') * 0.1);
     if (r.chance(intP)) {
       this.st(qb, { pa: 1, pin: 1 }, -10); this.st(cover, { int: 1 }, 12); O.box.to++; this.yl = Math.min(99, this.yl + air); this.runoff(true);
-      return this.turnover(`${name(qb)} is INTERCEPTED by ${cover ? name(cover) : D.t.town}!`, r.chance(0.11) ? cover : undefined, 0, 'Interception');
+      return this.turnover(`${lead}${name(qb)} is INTERCEPTED by ${cover ? name(cover) : D.t.town}!`, r.chance(0.11) ? cover : undefined, 0, 'Interception');
     }
     if (!r.chance(comp)) {
       const pd = r.chance(0.34); this.st(qb, { pa: 1 }, -0.9); if (pd) this.st(cover, { pd: 1 }, 2.4); else if (r.chance(0.2)) this.st(w, {}, -1.5);
-      this.after(0, 'pass', `${name(qb)} throws ${depth === 'deep' ? 'deep' : depth === 'mid' ? 'over the middle' : 'short'} for ${name(w)}. ${pd && cover ? `Broken up by ${name(cover)}.` : r.pick(['Incomplete.', 'Overthrown.', 'Dropped.', 'Out of bounds.'])}`, true); return;
+      this.after(0, 'pass', `${lead}${name(qb)} throws ${depth === 'deep' ? 'deep' : depth === 'mid' ? 'over the middle' : 'short'} for ${name(w)}. ${pd && cover ? `Broken up by ${name(cover)}.` : r.pick(['Incomplete.', 'Overthrown.', 'Dropped.', 'Out of bounds.'])}`, true); return;
     }
-    let y = Math.round(air + Math.max(0, r.norm(depth === 'short' ? 4.2 : 3, 3) + (w.r.spd - 50) * 0.04)); if (r.chance(0.05 + (w.r.spd - 50) * 0.002 + (blitz ? 0.03 : 0))) y += r.int(8, 45);
+    let y = Math.round(air + Math.max(0, r.norm(depth === 'short' ? 4.2 : 3, 3) + (w.r.spd - 50) * 0.04)); if (r.chance(0.05 + (w.r.spd - 50) * 0.002 + (blitz ? 0.03 : 0) + (f.burst ?? 0))) y += r.int(8, 45);
     y = Math.min(y, Math.ceil(100 - this.yl)); this.st(qb, { pa: 1, pc: 1, py: y }, 0.7 + y * 0.14); this.st(w, { rec: 1, rcy: y }, 1.3 + y * 0.17); this.st(cover, {}, -0.4 - y * 0.05); O.on.OL.forEach((p) => this.st(p, {}, 0.25 + (p.ovr - 48) * 0.006));
     O.box.pc++; O.box.py += y; O.t.agg.py += y; D.t.agg.opy += y; this.drive!.yds += y;
-    const desc = `${name(qb)} ${depth === 'deep' ? 'goes deep to' : depth === 'mid' ? 'finds' : 'dumps it to'} ${name(w)}`;
+    const desc = `${lead}${name(qb)} ${depth === 'deep' ? 'goes deep to' : depth === 'mid' ? 'finds' : 'dumps it to'} ${name(w)}`;
     if (this.gain(y) === 'td') { this.st(qb, { ptd: 1 }, 6); return this.touchdown(w, `${desc} for ${y} yard${y === 1 ? '' : 's'}. TOUCHDOWN!`, y, { rctd: 1 }); }
     const tk = this.pickTackler(depth === 'short' ? 'short' : 'deep'); this.st(tk, { tk: 1 }, 0.5); this.after(y, 'pass', `${desc} for ${y} yard${y === 1 ? '' : 's'}.`, r.chance(this.mode === 'hurry' ? 0.45 : 0.22)); this.hurt(O, [w]); if (tk) this.hurt(D, [tk]);
   }
@@ -374,6 +427,7 @@ export class GameSim {
     const r = this.r; const o = r.chance(clamp(0.56 - (this.O.dis - this.D.dis) * 0.012, 0.25, 0.8)); const s = o ? this.O : this.D;
     const k = o ? r.pick([['False start', 5], ['Holding', 10], ['Illegal formation', 5], ['Delay of game', 5]] as const) : r.pick([['Offside', 5], ['Pass interference', 15], ['Holding', 10], ['Face mask', 15], ['Roughing the passer', 15]] as const);
     let y: number = k[1]; if (o) y = Math.min(y, Math.floor(this.yl / 2)); else y = Math.min(y, Math.floor((100 - this.yl) / 2)); s.box.pen++; s.box.penY += y;
+    if (s === this.s[this.userSide] && y >= 10) this.badFlag = true;
     this.log('pen', o ? -y : y, `Flag: ${k[0]}, ${s.t.town}. ${y} yards.`);
     if (o) { this.yl -= y; this.dist += y; } else { this.yl += y; this.dist -= y; if (this.dist <= 0 || y >= 15) { this.dn = 1; this.dist = Math.min(10, 100 - this.yl); this.O.box.fd++; } }
     this.burn(4);
@@ -396,23 +450,33 @@ export class GameSim {
     const to = 1 - this.off; this.log('turnover', y, text, true); this.endDrive(res);
     if (this.ot) return this.otNext();
     if (ret) { this.off = to; this.yl = 100; this.score(to, 6); this.st(ret, { dtd: 1 }, 8); this.log('td', 0, `${name(ret)} takes it all the way back. TOUCHDOWN, ${this.O.t.town}!`, true); this.pat = to; this.dn = 1; return; }
+    if (to === this.userSide) this.sudden = true;
     const spot = 100 - this.yl; this.give(to, spot <= 1 ? 20 : clamp(spot + this.r.int(0, 14), 1, 95));
   }
   private safety(text: string) { this.score(1 - this.off, 2); this.log('info', 0, text, true); this.runoff(true); this.endDrive('Safety'); this.kick = { by: this.off, free: true }; if (this.clk <= 0) this.checkAfterScore(); }
+  private fakePunt() {
+    const O = this.O; const r = this.r; this.use('fake'); const c = O.on.RB[0] ?? O.on.K[0]; const ok = r.chance(this.fakeProb()); O.box.t4++; O.t.agg.fourthGo++; O.box.plays++; this.drive!.plays++;
+    const y = Math.max(-Math.ceil(this.yl) + 1, Math.min(99 - Math.round(this.yl), ok ? Math.ceil(this.dist) + r.int(0, 14) : Math.ceil(this.dist) - r.int(1, 5)));
+    O.t.agg.runs++; O.t.agg.ry += y; this.D.t.agg.ory += y; O.box.ra++; O.box.ry += y; this.drive!.yds += y; this.st(c, { ra: 1, ry: y }, ok ? 5 : -1); this.gain(y);
+    this.after(y, 'run', `FAKE PUNT! ${c ? name(c) : 'The up-back'} takes the snap for ${y > 0 ? `${y} yard${y === 1 ? '' : 's'}` : 'no gain'}.`, false);
+  }
+  /** Running into the kicker keeps the drive alive. */
+  private roughed(p: number) { if (!this.stCall || !this.r.chance(p)) return false; this.stCall = null; this.log('info', 0, `Flag: roughing the kicker, ${this.D.t.town}. First down.`, true); this.markOff(15); return true; }
   private punt() {
     const O = this.O; const D = this.D; const r = this.r; const k = O.on.K[0]; let y = Math.round(clamp(r.norm(31 + ((k?.r.kpw ?? 30) - 40) * 0.2 + O.sk('st_kick') * 1.5, 7), 8, 62));
-    if (r.chance(0.012)) { this.log('punt', 0, `The punt is BLOCKED by ${D.t.town}!`, true); this.runoff(true); this.endDrive('Blocked punt'); return this.give(1 - this.off, clamp(100 - this.yl + 8, 1, 97)); }
+    const sc = this.stCall; if (sc === 'block' && this.roughed(0.07)) return; this.stCall = null;
+    if (r.chance(sc === 'block' ? 0.083 : 0.012)) { this.log('punt', 0, `The punt is BLOCKED by ${D.t.town}!`, true); this.runoff(true); this.endDrive('Blocked punt'); return this.give(1 - this.off, clamp(100 - this.yl + 8, 1, 97)); }
     const land = this.yl + y; let spot: number; let txt: string;
     if (land >= 100) { spot = 20; y = Math.round(100 - this.yl); txt = 'into the end zone for a touchback'; } else {
-      const ret = r.chance(0.5) ? Math.round(Math.max(0, r.norm(7 + D.sk('st_ret') * 2 - O.sk('st_cov') * 2 + D.practice.st * 0.4, 6))) : 0; spot = clamp(100 - land + ret, 1, 99); txt = ret > 0 ? `returned ${ret} yards` : r.pick(['fair catch', 'downed by the coverage team']);
+      const ret = r.chance(sc === 'block' ? 0 : sc === 'return' ? 0.65 : 0.5) ? Math.round(Math.max(0, r.norm((sc === 'return' ? 9 : 7) + D.sk('st_ret') * 2 - O.sk('st_cov') * 2 + D.practice.st * 0.4, 6))) : 0; spot = clamp(100 - land + ret, 1, 99); txt = ret > 0 ? `returned ${ret} yards` : r.pick(['fair catch', 'downed by the coverage team']);
       if (ret && r.chance(0.008 + D.sk('st_ret') * 0.004)) { const p = this.returner(D); this.st(k, { pun: 1, puy: y }); this.runoff(true); this.endDrive('Punt'); this.off = 1 - this.off; this.yl = 100; this.score(this.off, 6); this.st(p, { krtd: 1 }, 14); this.log('td', 0, `${p ? name(p) : D.t.town} returns the punt all the way! TOUCHDOWN!`, true); this.pat = this.off; return; }
     }
     this.st(k, { pun: 1, puy: y }, (y - 33) * 0.25); this.log('punt', y, `${k ? name(k) : 'Punt'} punts ${y} yards, ${txt}.`); this.runoff(true); this.endDrive('Punt'); this.give(1 - this.off, spot);
   }
   private returner(s: Side) { return [...s.on.RB, ...s.on.WR, ...s.on.DB].sort((a, b) => b.r.spd - a.r.spd)[0] as Player | undefined; }
   private fieldGoal() {
-    const d = Math.round(117 - this.yl); const k = this.O.on.K[0]; const ok = this.r.chance(this.kickProb(d)); this.st(k, { fga: 1, fgm: ok ? 1 : 0 }, ok ? 3 + d * 0.12 : -5); if (ok) this.score(this.off, 3);
-    this.log('fg', 0, `${k ? name(k) : 'The kicker'} from ${d} yards... ${ok ? 'GOOD!' : this.r.pick(['wide left.', 'wide right.', 'short.'])}`, true); this.runoff(true); this.endDrive(ok ? 'Field goal' : 'Missed FG');
+    const d = Math.round(117 - this.yl); const k = this.O.on.K[0]; const sc = this.stCall; if (sc === 'rush' && this.roughed(0.083)) return; this.stCall = null; const blocked = sc === 'rush' && this.r.chance(0.07); const ok = !blocked && this.r.chance(this.kickProb(d) - (sc === 'ice' ? 0.05 : 0)); this.st(k, { fga: 1, fgm: ok ? 1 : 0 }, ok ? 3 + d * 0.12 : -5); if (ok) this.score(this.off, 3);
+    this.log('fg', 0, `${k ? name(k) : 'The kicker'} from ${d} yards... ${blocked ? 'BLOCKED!' : ok ? 'GOOD!' : this.r.pick(['wide left.', 'wide right.', 'short.'])}`, true); this.runoff(true); this.endDrive(ok ? 'Field goal' : 'Missed FG');
     if (this.ot) return this.otNext(); if (ok) { this.kick = { by: this.off }; if (this.clk <= 0) this.checkAfterScore(); } else this.give(1 - this.off, Math.max(20, 100 - this.yl + 7));
   }
   private doKickoff() {

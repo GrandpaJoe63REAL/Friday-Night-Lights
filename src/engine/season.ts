@@ -161,6 +161,7 @@ export function finishWeek(L: League, live?: GameSim) {
   if (L.phase !== 'REGULAR' && L.phase !== 'PLAYOFFS') return;
   for (const gm of L.games.filter((x) => x.week === L.week && !x.played)) {
     const sim = live && live.game.id === gm.id ? live : new GameSim(L, gm, gameSeed(L, gm)); sim.runAll(); applyGame(L, gm, sim.box());
+    for (const [id, d] of sim.mood) { const p = L.players[id]; if (p) p.morale = clamp(p.morale + d, 0, 100); }
   }
   rnd(L, (r) => {
     L.teams.forEach((t) => { if (t.conf < 0 && !gamesOf(L, t.tid).some((x) => x.week === L.week) && L.week <= DISTRICT_WEEKS) { if (r.chance(0.8)) t.w++; else t.l++; } });

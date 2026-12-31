@@ -31,7 +31,7 @@ Other commands:
 - **A full year.** Camp, ten games, four playoff rounds, awards, three weeks of spring, summer, repeat.
 - **Players.** 23 ratings, potential, work ethic, GPA, off-field risk, morale, fatigue and injuries. Anyone can change position, at a cost while he learns it.
 - **Coaches.** Three head coach styles, five kinds of assistants, and 33 skills across their skill trees. Commitments expire and rivals poach.
-- **Game day.** Five offenses, four defenses, live sliders, and calls on fourth down, in the red zone, at halftime, late in games and when a star is gassed.
+- **Game day.** Five offenses, four defenses, live sliders, and about two dozen coaching moments a game: third downs, defensive stands, trick plays, fake punts, timeouts, hot hands, struggling quarterbacks and more. "Your calls" shows how each one worked out. Choose how often the game asks.
 - **A live broadcast.** 22 players act out every snap on a night field, with your school's colors, crowd, confetti and big-play banners. Animations can be turned off in Options.
 - **Recruiting.** Spend attention points on calls, camps and visits. Make promises and keep them. Bend the rules and risk investigators.
 - **The program.** Six facilities, a budget, boosters, a principal, program levels that unlock new reach, and job offers (or a firing).
@@ -46,7 +46,8 @@ Other commands:
 | `src/engine/data.ts` | Schools, schemes, skills, facilities, costs. Most balance numbers live here |
 | `src/engine/gen.ts` | Creates schools, players, coaches and recruits |
 | `src/engine/depth.ts` | Lineups, unit ratings and scheme fit |
-| `src/engine/sim.ts` | The play-by-play game engine and the coach's decisions |
+| `src/engine/sim.ts` | The play-by-play game engine and the biggest calls |
+| `src/engine/moments.ts` | The other coaching moments: when they come up and what each answer does |
 | `src/engine/season.ts` | Schedule, weekly loop, playoffs, awards, spring and summer |
 | `src/engine/recruit.ts`, `events.ts`, `grow.ts` | Recruiting, inbox stories, player growth |
 | `src/ui/choreo.ts`, `LiveField.tsx` | Moves the players for each play, and draws the field |
