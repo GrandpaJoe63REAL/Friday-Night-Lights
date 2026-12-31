@@ -7,8 +7,8 @@ import { openPlayer, openTeam } from '../store';
 export const Page = ({ title, sub, side, children }: { title: string; sub?: ReactNode; side?: ReactNode; children: ReactNode }) => (
   <div className="page"><header className="head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{side}</header>{children}</div>
 );
-export const Panel = ({ title, link, flush, children }: { title?: ReactNode; link?: ReactNode; flush?: boolean; children: ReactNode }) => (
-  <section className={`panel${flush ? ' flush' : ''}`}>{title && <h2>{title}{link}</h2>}{children}</section>
+export const Panel = ({ title, link, flush, mark, children }: { title?: ReactNode; link?: ReactNode; flush?: boolean; mark?: string; children: ReactNode }) => (
+  <section className={`panel${flush ? ' flush' : ''}`} data-tip={mark}>{title && <h2>{title}{link}</h2>}{children}</section>
 );
 const tone = (v: number) => v >= 80 ? '#7a2fb5' : v >= 68 ? '#0f6b8f' : v >= 57 ? '#177a45' : v >= 46 ? '#8a6a10' : '#8b4438';
 export const Ovr = ({ v }: { v: number }) => <span className="ovr" style={{ background: tone(v) }}>{v}</span>;

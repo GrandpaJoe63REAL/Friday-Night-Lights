@@ -3,7 +3,7 @@ import { SAVE_VERSION, finishWeek, startUserGame } from './engine/season';
 import type { GameSim } from './engine/sim';
 import type { League } from './engine/types';
 
-export const ROUTES = ['home', 'inbox', 'roster', 'depth', 'gameplan', 'recruiting', 'staff', 'program', 'schedule', 'standings', 'stats', 'history', 'team', 'game', 'options'] as const;
+export const ROUTES = ['home', 'inbox', 'roster', 'depth', 'gameplan', 'recruiting', 'staff', 'program', 'schedule', 'standings', 'stats', 'history', 'team', 'game', 'options', 'tips'] as const;
 export type Route = (typeof ROUTES)[number];
 interface UI { L: League | null; live: GameSim | null; route: Route; player: number | null; team: number; box: number | null; toast: { id: number; text: string } | null; ready: boolean; saveOk: boolean; v: number }
 

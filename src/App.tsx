@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbox as InboxIcon, ListOrdered, Menu, Megaphone, Settings, Shirt, Trophy, UserCog, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbox as InboxIcon, Lightbulb, ListOrdered, Menu, Megaphone, Settings, Shirt, Trophy, UserCog, Users } from 'lucide-react';
 import { boot, dropGame, go, kickoff, act, openBox, openPlayer, useUI, type Route } from './store';
 import { me, record } from './engine/core';
 import { openMsgs } from './engine/events';
@@ -17,11 +17,13 @@ import { ProgramScreen, StaffScreen } from './screens/Program';
 import { BoxModal, HistoryScreen, ScheduleScreen, StandingsScreen, StatsScreen } from './screens/League';
 import { GameScreen } from './screens/GameDay';
 import { OptionsScreen } from './screens/Options';
+import { TipsScreen } from './screens/Tips';
+import { TipCard } from './ui/TipCard';
 
 const NAV: ([Route, string, typeof Home] | null)[] = [
   ['home', 'Office', Home], ['inbox', 'Inbox', InboxIcon], null,
   ['roster', 'Roster', Users], ['depth', 'Depth chart', ListOrdered], ['gameplan', 'Game plan', ClipboardList], ['recruiting', 'Recruiting', Megaphone], ['staff', 'Staff', UserCog], ['program', 'Program', Building2], null,
-  ['schedule', 'Schedule', CalendarDays], ['standings', 'Standings', Trophy], ['stats', 'Stats and awards', BarChart3], ['history', 'History', BookOpen], ['options', 'Options', Settings],
+  ['schedule', 'Schedule', CalendarDays], ['standings', 'Standings', Trophy], ['stats', 'Stats and awards', BarChart3], ['history', 'History', BookOpen], ['tips', 'Tips', Lightbulb], ['options', 'Options', Settings],
 ];
 const PHASES: [Phase, string][] = [['PRESEASON', 'Camp'], ['REGULAR', 'Season'], ['PLAYOFFS', 'Playoffs'], ['WRAPUP', 'Awards'], ['SPRING', 'Spring'], ['SUMMER', 'Summer']];
 
@@ -56,13 +58,13 @@ export function App() {
   if (!ui.ready) return null;
   if (!L) return <><Title />{ui.toast && <div className="toast" role="status">{ui.toast.text}</div>}</>;
   const t = me(L); const inbox = openMsgs(L).length; const at = PHASES.findIndex(([p]) => p === L.phase); const route = ui.route === 'game' && !ui.live ? 'home' : ui.route;
-  const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen }[route];
+  const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen, tips: TipsScreen }[route];
   return (
     <div className="shell">
       {menu && <div className="veil" style={{ zIndex: 45 }} onClick={() => setMenu(false)} />}
       <aside className={`side${menu ? ' open' : ''}`}>
         <div className="id"><Badge t={t} s={46} /><div><b>{t.town} {t.mascot}</b><span>Coach {L.coachName.split(' ').slice(-1)[0]}, {record(t)}</span></div></div>
-        <nav aria-label="Main">{NAV.map((x, i) => x ? <button key={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{x[0] === 'inbox' && inbox > 0 && <span className="pill p">{inbox}</span>}{x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}</nav>
+        <nav aria-label="Main">{NAV.map((x, i) => x ? <button key={x[0]} data-r={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{x[0] === 'inbox' && inbox > 0 && <span className="pill p">{inbox}</span>}{x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}</nav>
       </aside>
       <main>
         <div className="top"><button className="btn mob" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={18} /></button><b className="n" style={{ fontSize: 20 }}>{L.year}</b>
@@ -70,6 +72,7 @@ export function App() {
           <div className="go">{!ui.saveOk && <span className="warn sm">Not saving here. Copy your save in Options.</span>}<PlayButton L={L} live={!!ui.live && !ui.live.done} /></div>
         </div>
         <Screen />
+        <TipCard />
       </main>
       {ui.box !== null && <BoxModal id={ui.box} onClose={() => openBox(null)} />}
       {ui.player !== null && <PlayerModal id={ui.player} onClose={() => openPlayer(null)} />}

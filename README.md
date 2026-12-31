@@ -34,6 +34,7 @@ Other commands:
 - **Game day.** Five offenses, four defenses, live sliders, and calls on fourth down, in the red zone, at halftime, late in games and when a star is gassed.
 - **Recruiting.** Spend attention points on calls, camps and visits. Make promises and keep them. Bend the rules and risk investigators.
 - **The program.** Six facilities, a budget, boosters, a principal, program levels that unlock new reach, and job offers (or a firing).
+- **A tutorial.** Tips walk you through your first season, then once through each later phase. The Tips page has them all, and you can turn them off.
 - **Three ways to start.** Average Joes, Small-town Underdog and Hotbed Powerhouse, with five difficulty sliders.
 
 ## Where things are
@@ -47,6 +48,7 @@ Other commands:
 | `src/engine/sim.ts` | The play-by-play game engine and the coach's decisions |
 | `src/engine/season.ts` | Schedule, weekly loop, playoffs, awards, spring and summer |
 | `src/engine/recruit.ts`, `events.ts`, `grow.ts` | Recruiting, inbox stories, player growth |
+| `src/tutorial.ts` | Every tutorial tip and when it shows |
 | `src/screens/`, `src/ui/` | What you see |
 | `src/store.ts` | Current game, saving and navigation |
 

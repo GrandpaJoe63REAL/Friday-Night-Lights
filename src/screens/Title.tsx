@@ -32,8 +32,8 @@ const Stadium = () => (
 );
 
 export function Title() {
-  const [mode, setMode] = useState<Mode>('standard'); const [coach, setCoach] = useState(''); const [arch, setArch] = useState('Developer'); const [sl, setSl] = useState<Sliders>({ ...DEFAULT_SLIDERS }); const [adv, setAdv] = useState(false); const [busy, setBusy] = useState(false);
-  const start = () => { setBusy(true); setTimeout(() => { const nm = coach.trim().split(/\s+/).filter(Boolean); setLeague(newLeague({ seed: (Math.random() * 2 ** 31) | 0, coach: nm.length > 1 ? nm.join(' ') : `Sam ${nm[0] ?? 'Holloway'}`, arch, mode, sliders: sl })); }, 30); };
+  const [mode, setMode] = useState<Mode>('standard'); const [coach, setCoach] = useState(''); const [arch, setArch] = useState('Developer'); const [sl, setSl] = useState<Sliders>({ ...DEFAULT_SLIDERS }); const [adv, setAdv] = useState(false); const [busy, setBusy] = useState(false); const [tips, setTips] = useState(true);
+  const start = () => { setBusy(true); setTimeout(() => { const nm = coach.trim().split(/\s+/).filter(Boolean); const L = newLeague({ seed: (Math.random() * 2 ** 31) | 0, coach: nm.length > 1 ? nm.join(' ') : `Sam ${nm[0] ?? 'Holloway'}`, arch, mode, sliders: sl }); L.tips = { done: [], off: !tips }; setLeague(L); }, 30); };
   const load = async (f?: File) => { if (!f) return; try { setLeague(parseSave(await f.text())); } catch (e) { toast(e instanceof Error ? e.message : 'That file did not load.'); } };
   return (
     <div className="title"><Stadium />
@@ -43,7 +43,7 @@ export function Title() {
           <div className="modes" role="radiogroup" aria-label="Program">{MODES.map((m) => <button type="button" role="radio" aria-checked={mode === m.id} key={m.id} className={`opt${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}><b>{m.name}</b><span>{m.desc}</span></button>)}</div>
           <div className="modes" role="radiogroup" aria-label="Coaching style">{ARCHETYPES.HC.map((a) => <button type="button" role="radio" aria-checked={arch === a.name} key={a.name} className={`opt${arch === a.name ? ' on' : ''}`} onClick={() => setArch(a.name)}><b>{a.name}</b><span>{a.desc}</span></button>)}</div>
           <div className="row"><label className="row"><b className="b">Coach name</b><input id="coach" type="text" maxLength={28} placeholder="Sam Holloway" value={coach} onChange={(e) => setCoach(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !busy) start(); }} /></label>
-            <button type="button" className="btn go" disabled={busy} onClick={start}>{busy ? 'Building the league' : 'Take the job'}</button><button type="button" className="btn" onClick={() => setAdv(!adv)} aria-expanded={adv}>Difficulty</button>
+            <button type="button" className="btn go" disabled={busy} onClick={start}>{busy ? 'Building the league' : 'Take the job'}</button><button type="button" className="btn" onClick={() => setAdv(!adv)} aria-expanded={adv}>Difficulty</button><button type="button" className={`btn${tips ? ' on' : ''}`} aria-pressed={tips} onClick={() => setTips(!tips)}>Tutorial tips {tips ? 'on' : 'off'}</button>
             <label className="btn">Load a save<input type="file" accept=".json,application/json" hidden onChange={(e) => void load(e.target.files?.[0])} /></label></div>
           {adv && <SliderSet v={sl} set={setSl} />}
         </div>

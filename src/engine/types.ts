@@ -153,4 +153,5 @@ export interface League {
   career: { w: number; l: number; titles: number; conf: number; seasons: number; d1: number };
   outOfState: boolean; fundraised: boolean; budgetLog: { year: number; text: string; amt: number }[];
   incidents: number; favorUsed: boolean; portal: { pid: number; why: string }[]; over?: boolean;
+  tips?: { done: string[]; off?: boolean; again?: boolean };
 }
