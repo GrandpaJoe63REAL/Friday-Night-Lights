@@ -7,6 +7,7 @@ import { openMsgs } from '../engine/events';
 import { CAMPS, acceptTransfer, goalStatus, needsPlan, nextGame, odds, oppOf, planLeft, rankOf, runCamp, setCaptains, standings, takeJob } from '../engine/season';
 import { signees } from '../engine/recruit';
 import type { League } from '../engine/types';
+import { prepLeft, staffPrep } from '../engine/help';
 import { act, go, kickoff, useLeague, useUI, type Route } from '../store';
 import { Badge, Meter, Ovr, Page, Panel, PLink, Stat, Table, TLink, moodColor } from '../ui/kit';
 import { MsgCard } from './Inbox';
@@ -44,10 +45,11 @@ function Camp({ L }: { L: League }) {
   const t = me(L); const r = teamRatings(L, L.user); const [story, setStory] = useState<string[]>([]); const lead = roster(L, L.user).filter((p) => p.grade >= 11).sort((a, b) => b.r.lea - a.r.lea).slice(0, 9); const caps = roster(L, L.user).filter((p) => p.captain).map((p) => p.id); const pr = me(L).hist.at(-1); const g = nextGame(L)!;
   return <Page title={`${L.year} fall camp`} sub={`${tname(t)}. ${pr ? `Last year: ${pr.w}-${pr.l}, ${pr.result.toLowerCase()}.` : 'Your first camp as head coach.'} You open against ${oppOf(L, g).town}.`} side={<div className="stats"><Stat v={r.ovr} l="Overall" /><Stat v={r.off} l="Offense" /><Stat v={r.def} l="Defense" /><Stat v={`#${rankOf(L, L.user)}`} l="State rank" /></div>}>
     {openMsgs(L).map((m) => <MsgCard key={m.id} m={m} />)}
+    {prepLeft(L) && <div className="panel ease"><p>Not sure yet? That is fine. Your staff can make safe choices for whatever is left.</p><button className="btn" data-help="prep" onClick={() => act(staffPrep)}>Let my staff handle it</button></div>}
     <div className="g21"><div className="stack">
       <Panel mark="camp" title={L.campDone ? 'Camp stories' : 'Choose what camp is about'}>{L.campDone ? <ul className="list">{(story.length ? story : L.news.filter((n) => n.year === L.year && n.week === 0 && n.mine).map((n) => n.text)).map((s) => <li key={s}>{s}</li>)}</ul> : <div className="opts" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))' }}>{(Object.keys(CAMPS) as (keyof typeof CAMPS)[]).map((k) => <button className="opt" key={k} onClick={() => act((l) => { setStory(runCamp(l, k)); })}><b>{CAMPS[k].name}</b><span>{CAMPS[k].desc}</span></button>)}</div>}</Panel>
       <Panel mark="captains" title={`Captains (${caps.length} of 3)`}><p className="dim sm">Captains steady the team on game day. Pick your best leaders.</p><div className="opts" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', marginTop: 8 }}>{lead.map((p) => <button key={p.id} className={`opt${p.captain ? ' on' : ''}`} aria-pressed={!!p.captain} disabled={!p.captain && caps.length >= 3} onClick={() => act((l) => setCaptains(l, p.captain ? caps.filter((x) => x !== p.id) : [...caps, p.id]))}><b>{name(p)}</b><span>{p.pos}, {p.ovr} OVR. Leadership {p.r.lea}</span></button>)}</div></Panel></div>
-      <div className="stack"><Panel title="Before week 1"><Todo items={[[L.campDone, 'Run camp', 'home'], [caps.length === 3, 'Name three captains', 'home'], [Object.keys(t.depth).length > 0, 'Look over the depth chart', 'depth'], [(t.fam[t.plan.off] ?? 0) > 60, 'Check your schemes', 'gameplan'], [t.staff.every((s) => !s.pts), 'Spend coaching skill points', 'staff']]} /></Panel><Goals L={L} /></div></div>
+      <div className="stack"><Panel title="Before week 1"><Todo items={[[L.campDone, 'Run camp', 'home'], [caps.length === 3, 'Name three captains', 'home'], [Object.keys(t.depth).length > 0, 'Look over the depth chart (optional)', 'depth'], [(t.fam[t.plan.off] ?? 0) > 60, 'Check your schemes', 'gameplan'], [t.staff.every((s) => !s.pts), 'Spend coaching skill points', 'staff']]} /></Panel><Goals L={L} /></div></div>
   </Page>;
 }
 

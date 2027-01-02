@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbox as InboxIcon, Lightbulb, ListOrdered, Menu, Megaphone, Settings, Shirt, Trophy, UserCog, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbox as InboxIcon, Lightbulb, ListOrdered, Menu, Megaphone, MoreHorizontal, Settings, Shirt, Trophy, UserCog, Users } from 'lucide-react';
 import { boot, dropGame, go, kickoff, act, openBox, openPlayer, useUI, type Route } from './store';
 import { me, record } from './engine/core';
 import { openMsgs } from './engine/events';
@@ -19,6 +19,8 @@ import { GameScreen } from './screens/GameDay';
 import { OptionsScreen } from './screens/Options';
 import { TipsScreen } from './screens/Tips';
 import { TipCard } from './ui/TipCard';
+import { Welcome, isNew } from './ui/Welcome';
+import { learning } from './engine/help';
 import { Chapter, Party } from './ui/Overlays';
 import { loadMotion } from './ui/motion';
 
@@ -27,6 +29,7 @@ const NAV: ([Route, string, typeof Home] | null)[] = [
   ['roster', 'Roster', Users], ['depth', 'Depth chart', ListOrdered], ['gameplan', 'Game plan', ClipboardList], ['recruiting', 'Recruiting', Megaphone], ['staff', 'Staff', UserCog], ['program', 'Program', Building2], null,
   ['schedule', 'Schedule', CalendarDays], ['standings', 'Standings', Trophy], ['stats', 'Stats and awards', BarChart3], ['history', 'History', BookOpen], ['tips', 'Tips', Lightbulb], ['options', 'Options', Settings],
 ];
+const LATER_NAV: Route[] = ['program', 'schedule', 'standings', 'stats', 'history'];
 const PHASES: [Phase, string][] = [['PRESEASON', 'Camp'], ['REGULAR', 'Season'], ['PLAYOFFS', 'Playoffs'], ['WRAPUP', 'Awards'], ['SPRING', 'Spring'], ['SUMMER', 'Summer']];
 
 const skipTo = (L: League, stop: (L: League) => boolean) => { let n = 0; while (!stop(L) && n++ < 16) finishWeek(L); };
@@ -54,19 +57,21 @@ function PlayButton({ L, live }: { L: League; live: boolean }) {
 }
 
 export function App() {
-  const ui = useUI(); const { L } = ui; const [menu, setMenu] = useState(false);
+  const ui = useUI(); const { L } = ui; const [menu, setMenu] = useState(false); const [more, setMore] = useState(false);
   useEffect(() => { loadMotion(); void boot(); let t = null; try { t = localStorage.getItem('fnl-theme'); } catch { /* storage can be blocked */ } if (t) document.documentElement.dataset.theme = t; }, []);
   useEffect(() => setMenu(false), [ui.route]);
   if (!ui.ready) return null;
   if (!L) return <><Title />{ui.toast && <div className="toast" role="status">{ui.toast.text}</div>}</>;
   const t = me(L); const inbox = openMsgs(L).length; const at = PHASES.findIndex(([p]) => p === L.phase); const route = ui.route === 'game' && !ui.live ? 'home' : ui.route;
+  // A new coach meets the everyday screens first. The record books wait until week 2, or a click on "More".
+  const fold = learning(L) && !more && L.career.seasons === 0 && L.week < 2 && ['PRESEASON', 'REGULAR'].includes(L.phase) && !LATER_NAV.includes(route);
   const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen, tips: TipsScreen }[route];
   return (
     <div className="shell" style={{ '--team': t.c1, '--team2': t.c2 } as CSSProperties}>
       {menu && <div className="veil" style={{ zIndex: 45 }} onClick={() => setMenu(false)} />}
       <aside className={`side${menu ? ' open' : ''}`}>
         <div className="id"><Badge t={t} s={46} /><div><b>{t.town} {t.mascot}</b><span>Coach {L.coachName.split(' ').slice(-1)[0]}, {record(t)}</span></div></div>
-        <nav aria-label="Main">{NAV.map((x, i) => x ? <button key={x[0]} data-r={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{x[0] === 'inbox' && inbox > 0 && <span className="pill p">{inbox}</span>}{x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}</nav>
+        <nav aria-label="Main">{NAV.map((x, i) => x && fold && LATER_NAV.includes(x[0]) ? null : x ? <button key={x[0]} data-r={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{x[0] === 'inbox' && inbox > 0 && <span className="pill p">{inbox}</span>}{x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}{fold && <button onClick={() => setMore(true)}><MoreHorizontal size={18} />More screens</button>}</nav>
       </aside>
       <main>
         <div className="top"><button className="btn mob" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={18} /></button><b className="n" style={{ fontSize: 20 }}>{L.year}</b>
@@ -74,10 +79,11 @@ export function App() {
           <div className="go">{!ui.saveOk && <span className="warn sm">Not saving here. Copy your save in Options.</span>}<PlayButton L={L} live={!!ui.live && !ui.live.done} /></div>
         </div>
         <Screen />
-        <TipCard />
+        {!isNew(L) && <TipCard />}
       </main>
       {ui.box !== null && <BoxModal id={ui.box} onClose={() => openBox(null)} />}
       {ui.player !== null && <PlayerModal id={ui.player} onClose={() => openPlayer(null)} />}
+      {isNew(L) && <Welcome L={L} />}
       <Chapter L={L} /><Party L={L} />
       {ui.toast && <div className="toast" role="status" key={ui.toast.id}>{ui.toast.text}</div>}
     </div>

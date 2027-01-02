@@ -37,21 +37,25 @@ const Stadium = () => (
 );
 
 export function Title() {
-  const [mode, setMode] = useState<Mode>('standard'); const [coach, setCoach] = useState(''); const [arch, setArch] = useState('Developer'); const [sl, setSl] = useState<Sliders>({ ...DEFAULT_SLIDERS }); const [adv, setAdv] = useState(false); const [busy, setBusy] = useState(false); const [tips, setTips] = useState(true);
-  const start = () => { setBusy(true); setTimeout(() => { const nm = coach.trim().split(/\s+/).filter(Boolean); const L = newLeague({ seed: (Math.random() * 2 ** 31) | 0, coach: nm.length > 1 ? nm.join(' ') : `Sam ${nm[0] ?? 'Holloway'}`, arch, mode, sliders: sl }); L.tips = { done: [], off: !tips }; setLeague(L); }, still() ? 30 : 420); };
+  const [mode, setMode] = useState<Mode>('standard'); const [coach, setCoach] = useState(''); const [arch, setArch] = useState('Developer'); const [sl, setSl] = useState<Sliders>({ ...DEFAULT_SLIDERS }); const [adv, setAdv] = useState(false); const [busy, setBusy] = useState(false); const [own, setOwn] = useState(false);
+  const start = () => { setBusy(true); setTimeout(() => { const nm = coach.trim().split(/\s+/).filter(Boolean); const L = newLeague({ seed: (Math.random() * 2 ** 31) | 0, coach: nm.length > 1 ? nm.join(' ') : `Sam ${nm[0] ?? 'Holloway'}`, arch, mode, sliders: sl }); L.tips = { done: [], off: false }; setLeague(L); }, still() ? 30 : 420); };
   const load = async (f?: File) => { if (!f) return; try { setLeague(parseSave(await f.text())); } catch (e) { toast(e instanceof Error ? e.message : 'That file did not load.'); } };
   return (
     <div className={`title${busy ? ' leaving' : ''}`}><Stadium />
       <div className="in">
-        <div><h1><span>Friday</span><span>Night Lights</span></h1><p className="lead" style={{ marginTop: 14 }}>Take over a high school football program. Recruit the kids down the street, hire a staff, call the big plays, and build something the town talks about for years.</p></div>
-        <div className="panel gap" style={{ gap: 16 }}>{/* Not a form: sandboxed pages block form submits. */}
-          <div className="modes" role="radiogroup" aria-label="Program">{MODES.map((m) => <button type="button" role="radio" aria-checked={mode === m.id} key={m.id} className={`opt${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}><b>{m.name}</b><span>{m.desc}</span></button>)}</div>
-          <div className="modes" role="radiogroup" aria-label="Coaching style">{ARCHETYPES.HC.map((a) => <button type="button" role="radio" aria-checked={arch === a.name} key={a.name} className={`opt${arch === a.name ? ' on' : ''}`} onClick={() => setArch(a.name)}><b>{a.name}</b><span>{a.desc}</span></button>)}</div>
-          <div className="row"><label className="row"><b className="b">Coach name</b><input id="coach" type="text" maxLength={28} placeholder="Sam Holloway" value={coach} onChange={(e) => setCoach(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !busy) start(); }} /></label>
-            <button type="button" className="btn go" disabled={busy} onClick={start}>{busy ? 'Building the league' : 'Take the job'}</button><button type="button" className="btn" onClick={() => setAdv(!adv)} aria-expanded={adv}>Difficulty</button><button type="button" className={`btn${tips ? ' on' : ''}`} aria-pressed={tips} onClick={() => setTips(!tips)}>Tutorial tips {tips ? 'on' : 'off'}</button>
-            <label className="btn">Load a save<input type="file" accept=".json,application/json" hidden onChange={(e) => void load(e.target.files?.[0])} /></label></div>
-          {adv && <SliderSet v={sl} set={setSl} />}
+        <div><h1><span>Friday</span><span>Night Lights</span></h1><p className="lead" style={{ marginTop: 14 }}>A town, a team and ten Friday nights. Take over a high school football program and build something people talk about for years.</p></div>
+        <div className="panel gap first">{/* Not a form: sandboxed pages block form submits. */}
+          <label className="gap" style={{ gap: 6 }}><b className="b" style={{ fontSize: 22 }}>What should we call you, Coach?</b><input id="coach" type="text" maxLength={28} placeholder="Sam Holloway" autoComplete="off" value={coach} onChange={(e) => setCoach(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !busy) start(); }} /></label>
+          <button type="button" className="btn go big" disabled={busy} onClick={start}>{busy ? 'Getting the field ready' : 'Take the job'}</button>
+          <p className="sm dim">{own ? `You chose ${MODES.find((m) => m.id === mode)!.name} and ${arch}.` : 'New here? Just press the button. You get a friendly middle-of-the-road school, and your staff shows you around.'}</p>
+          <div className="row"><button type="button" className={`btn${own ? ' on' : ''}`} aria-expanded={own} onClick={() => setOwn(!own)}>Choose my school and style</button><label className="btn">Load a save<input type="file" accept=".json,application/json" hidden onChange={(e) => void load(e.target.files?.[0])} /></label></div>
         </div>
+        {own && <div className="panel gap" style={{ gap: 16 }}>
+          <div><h2>What kind of school?</h2><div className="modes" role="radiogroup" aria-label="Program">{MODES.map((m) => <button type="button" role="radio" aria-checked={mode === m.id} key={m.id} className={`opt${mode === m.id ? ' on' : ''}`} onClick={() => setMode(m.id)}><b>{m.name}</b><span>{m.desc}</span></button>)}</div></div>
+          <div><h2>What kind of coach are you?</h2><div className="modes" role="radiogroup" aria-label="Coaching style">{ARCHETYPES.HC.map((a) => <button type="button" role="radio" aria-checked={arch === a.name} key={a.name} className={`opt${arch === a.name ? ' on' : ''}`} onClick={() => setArch(a.name)}><b>{a.name}</b><span>{a.desc}</span></button>)}</div></div>
+          <div className="row"><button type="button" className="btn" onClick={() => setAdv(!adv)} aria-expanded={adv}>Adjust difficulty</button></div>
+          {adv && <SliderSet v={sl} set={setSl} />}
+        </div>}
       </div>
     </div>
   );

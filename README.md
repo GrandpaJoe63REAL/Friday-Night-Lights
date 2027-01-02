@@ -37,6 +37,7 @@ Other commands:
 - **Recruiting.** Spend attention points on calls, camps and visits. Make promises and keep them. Bend the rules and risk investigators.
 - **The program.** Six facilities, a budget, boosters, a principal, program levels that unlock new reach, and job offers (or a firing).
 - **A tutorial.** Tips walk you through your first season, then once through each later phase. The Tips page has them all, and you can turn them off.
+- **A friendly start.** Type a name and press one button. A welcome card introduces your town, an assistant coach gives the tips, and your staff can finish camp for you.
 - **Three ways to start.** Average Joes, Small-town Underdog and Hotbed Powerhouse, with five difficulty sliders.
 
 ## Where things are

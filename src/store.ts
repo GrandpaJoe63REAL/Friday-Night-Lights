@@ -28,6 +28,7 @@ export function parseSave(s: string): League { const L = JSON.parse(s) as League
 export async function boot() {
   try { const s = await get(); if (s) ui.L = parseSave(s); } catch { ui.saveOk = typeof indexedDB !== 'undefined'; }
   const h = location.hash.slice(1) as Route; if (ROUTES.includes(h) && h !== 'game') ui.route = h; ui.ready = true; ping();
+  if (ui.L) toast(`Welcome back, Coach ${ui.L.coachName.split(' ').at(-1)}. ${ui.L.phase === 'REGULAR' || ui.L.phase === 'PLAYOFFS' ? `Week ${ui.L.week} is waiting.` : 'Your team is waiting.'}`);
 }
 addEventListener('hashchange', () => { const h = (location.hash.slice(1) || 'home') as Route; if (ROUTES.includes(h) && h !== ui.route) { ui.route = h; ui.player = null; ui.box = null; ping(); } });
 
