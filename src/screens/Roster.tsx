@@ -3,10 +3,12 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { CONFS, FACILITIES, FAC_KEYS, OFFENSES, POS_NAME, RATING_GROUPS, RATING_LABEL } from '../engine/data';
 import { bestPositions, canPlay, effAt, famAt, gradeLong, gradeName, height, me, minGpa, name, record, roster, status, statLine, tname } from '../engine/core';
 import { IRONMAN, depthFor, slotsFor, startersFor, teamRatings } from '../engine/depth';
+import type { Side } from '../engine/lineup';
 import { switchPos } from '../engine/grow';
 import { goalStatus, odds, rankOf, teacherFavor, teamGpa } from '../engine/season';
 import { POSITIONS, type League, type Player, type Pos } from '../engine/types';
 import { act, openPlayer, useLeague, useUI } from '../store';
+import { Lineup } from '../ui/Lineup';
 import { Badge, Bar, Meter, Modal, Ovr, Page, Panel, PLink, Stat, Table, Tabs, moodColor, type Col } from '../ui/kit';
 
 const statusCls = (p: Player) => (canPlay(p) ? 'dim' : 'bad');
@@ -31,15 +33,16 @@ export function RosterScreen() {
 }
 
 export function DepthScreen() {
-  const L = useLeague(); const t = me(L); const d = depthFor(L, t); const slots = slotsFor(t.plan); const st = startersFor(L, t, d); const custom = Object.keys(t.depth).length > 0; const u = teamRatings(L, L.user).units;
+  const [view, setView] = useState<Side | 'list'>('off'); const L = useLeague(); const t = me(L); const d = depthFor(L, t); const slots = slotsFor(t.plan); const st = startersFor(L, t, d); const custom = Object.keys(t.depth).length > 0; const u = teamRatings(L, L.user).units;
   const set = (pos: Pos, ids: number[]) => act((l) => { me(l).depth[pos] = ids; });
   const col = (pos: Pos) => { const ids = d[pos]; const starters = st[pos].map((p) => p.id); const add = roster(L, L.user).filter((p) => !ids.includes(p.id) && canPlay(p)).sort((a, b) => effAt(b, pos) - effAt(a, pos)).slice(0, 8);
     return <Panel key={pos} title={<>{POS_NAME[pos]}<span className="sm dim" style={{ marginLeft: 'auto', font: '500 13.5px Barlow' }}>{slots[pos] ? `${slots[pos]} start` : 'Not used in your scheme'}</span></>}><ul className="list">{ids.slice(0, Math.max(slots[pos] + 3, 4)).map((id, i) => { const p = L.players[id]; const on = starters.includes(id); return <li key={id} className="row" style={{ flexWrap: 'nowrap', opacity: canPlay(p) ? 1 : 0.6 }}><b className={`n ${on ? 'good' : 'dim'}`} style={{ width: 16 }}>{i + 1}</b><Ovr v={Math.round(effAt(p, pos))} /><span style={{ flex: 1, lineHeight: 1.25 }}><PLink p={p} short /><br /><span className="sm dim">{gradeName(p.grade)}{p.pos !== pos ? `, listed at ${p.pos}` : ''}{famAt(p, pos) < 60 ? `, ${Math.round(famAt(p, pos))}% learned` : ''}{!canPlay(p) ? <span className="bad">, {p.inj ? 'hurt' : p.elig ? 'suspended' : 'ineligible'}</span> : p.fatigue > 45 ? <span className="warn">, tired</span> : ''}</span></span>
       <button className="btn s" aria-label={`Move ${name(p)} up`} disabled={i === 0} onClick={() => { const n = [...ids]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; set(pos, n); }}><ArrowUp size={14} /></button><button className="btn s" aria-label={`Move ${name(p)} down`} disabled={i === ids.length - 1} onClick={() => { const n = [...ids]; [n[i + 1], n[i]] = [n[i], n[i + 1]]; set(pos, n); }}><ArrowDown size={14} /></button></li>; })}</ul>
       <select id={`add-${pos}`} aria-label={`Use another player at ${POS_NAME[pos]}`} style={{ width: '100%', marginTop: 10 }} value="" onChange={(e) => { const v = +e.target.value; set(pos, [v, ...ids]); }}><option value="">Use another player here</option>{add.map((p) => <option key={p.id} value={p.id}>{name(p)} ({p.pos}), {Math.round(effAt(p, pos))} here</option>)}</select></Panel>; };
   return <Page title="Depth chart" sub={`${t.plan.off} offense, ${t.plan.def} defense. ${t.plan.rot <= IRONMAN ? 'Ironman rotation: your best athletes play both ways and tire faster.' : 'The order below decides who plays. Tired starters rotate out.'}`} side={<button className="btn" disabled={!custom} onClick={() => act((l) => { me(l).depth = {}; return 'The staff will set the best lineup each week.'; })}>{custom ? 'Let the staff set it' : 'Set by your staff'}</button>}>
+    <div className="lu-wrap"><Tabs v={view} set={setView} items={[['off', 'Offense'], ['def', 'Defense'], ['st', 'Special teams'], ['list', 'Full list']]} />{view !== 'list' && <Lineup key={view} side={view} />}</div>
     <Panel><div className="stats"><Stat v={Math.round(u.passO)} l="Pass offense" /><Stat v={Math.round(u.runO)} l="Run offense" /><Stat v={Math.round(u.block)} l="Pass protection" /><Stat v={Math.round(u.passD)} l="Pass defense" /><Stat v={Math.round(u.runD)} l="Run defense" /><Stat v={Math.round(u.rush)} l="Pass rush" /><Stat v={Math.round(u.st)} l="Kicking" /></div></Panel>
-    <div className="g3">{POSITIONS.map(col)}</div>
+    {view === 'list' && <div className="g3">{POSITIONS.map(col)}</div>}
   </Page>;
 }
 

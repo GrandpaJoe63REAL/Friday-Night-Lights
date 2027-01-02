@@ -1,10 +1,12 @@
 import { Shuffle } from 'lucide-react';
 import { LOOKS, PRESETS, randomLook } from '../engine/coach';
 import type { CoachLook } from '../engine/types';
+import { lum } from './kit';
 
 const DARK = '#1c2420';
 /** A coach from the chest up, drawn in a 200 by 220 box. `turn` slides the face left or right so two people can look at each other. */
-export function CoachArt({ look: k, c = '#1e6b45', c2 = '#f2c230', turn = 0, talk, happy }: { look: CoachLook; c?: string; c2?: string; turn?: number; talk?: boolean; happy?: boolean }) {
+export function CoachArt({ look, c = '#1e6b45', c2 = '#f2c230', turn = 0, talk, happy, num }: { look: CoachLook; c?: string; c2?: string; turn?: number; talk?: boolean; happy?: boolean; num?: number }) {
+  const k = num == null ? look : { ...look, top: 'jersey' as const };
   const skin = LOOKS.skin[k.skin]; const hc = LOOKS.hairC[k.hairC]; const t = turn * 6; const hat = k.hat !== 'none'; const front = 'M61 86C55 46 76 32 101 32C128 32 147 48 139 86C136 72 131 65 119 62C101 67 79 62 69 69C64 74 63 80 61 86z';
   const body = 'M14 222C14 176 32 164 66 156L84 149H116L134 156C168 164 186 176 186 222z'; const beard = 'M62 94C63 130 78 142 100 142S137 130 138 94C134 112 124 109 100 107S66 112 62 94z';
   return <g className="coachart">
@@ -17,7 +19,8 @@ export function CoachArt({ look: k, c = '#1e6b45', c2 = '#f2c230', turn = 0, tal
     {(k.top === 'polo' || k.top === 'jacket') && <path d="M82 148L100 170L118 148L130 156L112 180L100 170L88 180L70 156z" fill={k.top === 'polo' ? c2 : c} />}
     {k.top === 'hoodie' && <g stroke="#f4f8f3" strokeWidth="3" strokeLinecap="round" fill="none"><path d="M88 164V190M112 164V186" /><path d="M66 160Q100 186 134 160" stroke="#000" opacity=".2" /></g>}
     {k.top === 'suit' && <g><path d="M82 149L100 196L118 149z" fill="#fff" /><path d="M95 164H105L109 200L100 214L91 200z" fill={c} /><path d="M82 149L66 156L92 214L100 196zM118 149L134 156L108 214L100 196z" fill="#1f2633" /></g>}
-    {k.top !== 'suit' && <g><path d="M74 155Q84 192 98 200M126 155Q118 190 104 200" stroke={DARK} strokeWidth="2.4" fill="none" /><rect x="93" y="197" width="17" height="10" rx="5" fill="#d8dcdf" /></g>}
+    {k.top === 'jersey' && <g><path d="M78 150L100 176L122 150L130 155L100 184L70 155z" fill={c2} /><text x="100" y="208" textAnchor="middle" fontSize="27" fontWeight="700" fontFamily="Barlow Condensed" fill={lum(c) > 0.42 ? '#111' : '#fff'}>{num}</text></g>}
+    {k.top !== 'suit' && k.top !== 'jersey' && <g><path d="M74 155Q84 192 98 200M126 155Q118 190 104 200" stroke={DARK} strokeWidth="2.4" fill="none" /><rect x="93" y="197" width="17" height="10" rx="5" fill="#d8dcdf" /></g>}
     <ellipse cx="61" cy="92" rx="7" ry="11" fill={skin} /><ellipse cx="139" cy="92" rx="7" ry="11" fill={skin} /><path d="M62 78C62 46 78 38 100 38S138 46 138 78C140 118 124 138 100 138S60 118 62 78z" fill={skin} />
     {k.beard === 'stubble' && <path d={beard} fill={hc} opacity=".28" />}{k.beard === 'full' && <path d={beard} fill={hc} />}{k.beard === 'goatee' && <path d={`M${80 + t} 110Q${100 + t} 98 ${120 + t} 110L${116 + t} 134Q${100 + t} 146 ${84 + t} 134z`} fill={hc} />}
     <path d={`M${100 + t} 88Q${107 + t * 1.5} 98 ${99 + t} 102`} stroke="#000" strokeOpacity=".28" strokeWidth="3" fill="none" strokeLinecap="round" />

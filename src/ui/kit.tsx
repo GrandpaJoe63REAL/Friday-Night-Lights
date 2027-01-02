@@ -11,7 +11,7 @@ export const Page = ({ title, sub, side, children }: { title: string; sub?: Reac
 export const Panel = ({ title, link, flush, mark, children }: { title?: ReactNode; link?: ReactNode; flush?: boolean; mark?: string; children: ReactNode }) => (
   <section className={`panel${flush ? ' flush' : ''}`} data-tip={mark}>{title && <h2>{title}{link}</h2>}{children}</section>
 );
-const tone = (v: number) => v >= 80 ? '#7a2fb5' : v >= 68 ? '#0f6b8f' : v >= 57 ? '#177a45' : v >= 46 ? '#8a6a10' : '#8b4438';
+export const tone = (v: number) => v >= 80 ? '#7a2fb5' : v >= 68 ? '#0f6b8f' : v >= 57 ? '#177a45' : v >= 46 ? '#8a6a10' : '#8b4438';
 export const Ovr = ({ v }: { v: number }) => <span className="ovr" style={{ background: tone(v) }}>{v}</span>;
 export const Bar = ({ v, max = 100, color }: { v: number; max?: number; color?: string }) => <div className="bar"><i style={{ width: `${Math.max(0, Math.min(100, (v / max) * 100))}%`, background: color }} /></div>;
 export const Meter = ({ label, v, max = 100, show, color }: { label: string; v: number; max?: number; show?: string; color?: string }) => (

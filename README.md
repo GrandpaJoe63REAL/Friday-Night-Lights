@@ -49,6 +49,7 @@ Other commands:
 | `src/engine/data.ts` | Schools, schemes, skills, facilities, costs. Most balance numbers live here |
 | `src/engine/gen.ts` | Creates schools, players, coaches and recruits |
 | `src/engine/depth.ts` | Lineups, unit ratings and scheme fit |
+| `src/engine/lineup.ts`, `src/ui/Lineup.tsx` | The lineup cards on the depth chart: who stands where, grades against the state, swaps |
 | `src/engine/sim.ts` | The play-by-play game engine and the biggest calls |
 | `src/engine/moments.ts` | The other coaching moments: when they come up and what each answer does |
 | `src/engine/season.ts` | Schedule, weekly loop, playoffs, awards, spring and summer |

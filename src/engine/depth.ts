@@ -77,6 +77,11 @@ export function schemeFit(L: League, t: Team, plan: GamePlan = t.plan): { off: n
   };
   return { off: fit(OFFENSES[plan.off].fitPos, OFFENSES[plan.off].needs), def: fit(DEFENSES[plan.def].fitPos, DEFENSES[plan.def].needs) };
 }
+/** How many points better (or worse) a player is at what the scheme asks for than at everything else. Null when the scheme does not lean on the position. */
+export function playerFit(p: Player, pos: Pos, plan: GamePlan): number | null {
+  const s = OFF_POS.includes(pos) ? OFFENSES[plan.off] : DEFENSES[plan.def]; if (!s.fitPos.includes(pos)) return null;
+  const n = s.needs.filter((k) => POS_WEIGHTS[pos][k as 'spd']); return n.length ? avg(n.map((k) => p.r[k as 'spd'])) - p.ovr : null;
+}
 /** Rating points a unit gains or loses from how well the scheme suits it and how well it is known. */
 export const schemeBonus = (fit: number, fam: number) => (fit - 50) * 0.06 + (fam - 60) * 0.05;
 
