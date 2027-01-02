@@ -74,7 +74,14 @@ export interface TeamYear {
   result: string; confTitle: boolean; state: boolean; vacated?: boolean; coach: string;
 }
 
+/** How a school looks. Missing on schools nobody has customized. */
+export interface SchoolLook {
+  shape: 'shield' | 'circle' | 'hexagon' | 'diamond' | 'square' | 'pennant'; emblem: string;
+  lid: 'main' | 'second' | 'white' | 'black'; pants: 'main' | 'second' | 'white' | 'black';
+  turf: 'green' | 'blue' | 'red' | 'gray' | 'school'; stadium: string; motto: string;
+}
 export interface Team {
+  look?: SchoolLook;
   tid: number; town: string; mascot: string; abbr: string; c1: string; c2: string;
   conf: number;                       // -1 = national (out-of-state) program
   size: string; prestige: number; academics: number; community: number; boosters: number;

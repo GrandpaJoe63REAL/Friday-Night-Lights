@@ -2,6 +2,8 @@ import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { still } from './motion';
 import { name, tname } from '../engine/core';
+import { lookOf } from '../engine/school';
+import { Anchor, Axe, Bird, Cat, Crown, Fish, Flame, Ghost, Mountain, PawPrint, Rabbit, Rocket, Skull, Snowflake, Star, Sun, Swords, Tornado, TreePine, Turtle, Zap, type LucideIcon } from 'lucide-react';
 import type { Player, Team } from '../engine/types';
 import { openPlayer, openTeam } from '../store';
 
@@ -31,13 +33,17 @@ export const Slider = ({ label, v, set, lo, hi, min = 0, max = 100, note }: { la
 export function Tabs<T extends string>({ v, set, items }: { v: T; set: (t: T) => void; items: [T, string][] }) {
   return <div className="tabs" role="tablist">{items.map(([k, l]) => <button key={k} role="tab" aria-selected={k === v} onClick={() => set(k)}>{l}</button>)}</div>;
 }
-/** A pennant-striped shield in the school's colors. */
-export const Badge = ({ t, s = 40 }: { t: Team; s?: number }) => {
-  const light = lum(t.c1) > 0.42;
+export const EMBLEM_ICON: Record<string, LucideIcon | undefined> = { star: Star, bolt: Zap, flame: Flame, crown: Crown, paw: PawPrint, bird: Bird, cat: Cat, fish: Fish, rabbit: Rabbit, turtle: Turtle, swords: Swords, axe: Axe, anchor: Anchor, mountain: Mountain, tree: TreePine, storm: Tornado, sun: Sun, snow: Snowflake, rocket: Rocket, skull: Skull, ghost: Ghost };
+/** `want` if it can be read on `bg`, otherwise black or white. */
+export const inkOn = (bg: string, want: string) => { const [a, b] = [lum(bg), lum(want)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05) >= 2.4 ? want : lum(bg) > 0.42 ? '#111111' : '#ffffff'; };
+const SHAPE: Record<string, string> = { shield: 'M4 5 20 2l16 3v16c0 9-7 14-16 17C11 35 4 30 4 21z', circle: 'M20 2.5A17.5 17.5 0 1 1 20 37.5A17.5 17.5 0 1 1 20 2.5z', hexagon: 'M20 2 36 11V29L20 38 4 29V11z', diamond: 'M20 1.5 38.5 20 20 38.5 1.5 20z', square: 'M8 4H32Q36 4 36 8V32Q36 36 32 36H8Q4 36 4 32V8Q4 4 8 4z', pennant: 'M2 5 39 20 2 35z' };
+/** The school's logo: a shape in the main color with the letters or an emblem on it. */
+export const Badge = ({ t, s = 40 }: { t: Pick<Team, 'town' | 'mascot' | 'abbr' | 'c1' | 'c2' | 'look'>; s?: number }) => {
+  const k = lookOf(t); const Icon = EMBLEM_ICON[k.emblem]; const pen = k.shape === 'pennant'; const x = pen ? 14 : 20; const size = (t.abbr.length > 3 ? 11.5 : 14.5) * (pen ? 0.72 : k.shape === 'diamond' ? 0.86 : 1); const w = pen ? 15 : 21;
   return (
     <svg className="badge" width={s} height={s} viewBox="0 0 40 40" role="img" aria-label={tname(t)}>
-      <path d="M4 5 20 2l16 3v16c0 9-7 14-16 17C11 35 4 30 4 21z" fill={t.c1} stroke={t.c2} strokeWidth="2.5" />
-      <text x="20" y="24" textAnchor="middle" fontFamily="Barlow Condensed, sans-serif" fontWeight="700" fontSize="14.5" fill={light ? '#111' : '#fff'}>{t.abbr}</text>
+      <path d={SHAPE[k.shape]} fill={t.c1} stroke={t.c2} strokeWidth="2.5" strokeLinejoin="round" />
+      {Icon ? <Icon x={x - w / 2} y={20 - w / 2} width={w} height={w} color={inkOn(t.c1, t.c2)} strokeWidth={2.5} aria-hidden="true" /> : <text x={x} y={20 + size * 0.34} textAnchor="middle" fontFamily="Barlow Condensed, sans-serif" fontWeight="700" fontSize={size} fill={lum(t.c1) > 0.42 ? '#111' : '#fff'}>{t.abbr}</text>}
     </svg>
   );
 };

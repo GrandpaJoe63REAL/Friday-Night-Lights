@@ -2,12 +2,15 @@ import { useEffect, useRef } from 'react';
 import type { GameSim } from '../engine/sim';
 import type { Team } from '../engine/types';
 import { MID, lineUp, pose, spotOf, type P3, type Scene, type Spot } from './choreo';
+import { lookOf, mix, turfColors, wearColor } from '../engine/school';
 import { lum } from './kit';
 import { still } from './motion';
 
-const mixHex = (a: string, b: string, t: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 interface Kit { shirt: string; shade: string; num: string; lid: string; mask: string; pants: string }
-const kitOf = (t: Team, home: boolean): Kit => home ? { shirt: t.c1, shade: mixHex(t.c1, '#000000', 0.28), num: lum(t.c1) > 0.42 ? '#111' : '#fff', lid: t.c1, mask: t.c2, pants: lum(t.c2) > 0.75 ? '#e9ebe6' : t.c2 } : { shirt: '#f6f7f3', shade: '#c9cfcb', num: t.c1, lid: t.c1, mask: '#e9ebe6', pants: mixHex(t.c1, '#ffffff', 0.12) };
+const kitOf = (t: Team, home: boolean): Kit => {
+  const k = lookOf(t); const lid = wearColor(t, k.lid); const mask = lid === t.c2 ? t.c1 : t.c2; const pants = wearColor(t, k.pants);
+  return home ? { shirt: t.c1, shade: mix(t.c1, '#000000', 0.28), num: lum(t.c1) > 0.42 ? '#111' : '#fff', lid, mask, pants: lum(pants) > 0.75 ? '#e9ebe6' : pants } : { shirt: '#f6f7f3', shade: '#c9cfcb', num: t.c1, lid, mask: k.lid === 'main' ? '#e9ebe6' : mask, pants: mix(t.c1, '#ffffff', 0.12) };
+};
 interface Bit { x: number; y: number; vx: number; vy: number; r: number; c: string; a: number }
 
 /** The broadcast camera: a night field seen from the press box, with 22 players acting out each play. */
@@ -17,7 +20,7 @@ export function LiveField({ g, scene, id, ms, before, onDone, party, label }: { 
     const c = cv.current!; const x = c.getContext('2d')!; const [home, away] = [g.s[0].t, g.s[1].t]; const kits = [kitOf(home, true), kitOf(away, false)]; const calm = still();
     let W = 0; let H = 0; let f = 1; let ch = 1; let hy = 0; let cam = spotOf(g).los; let zoom = 1; let last = 0; let t0 = 0; let cur = -1; let finished = true; let raf = 0; let idle = 0; let bits: Bit[] = []; let partyKey: string[] | null = null; let crowd: HTMLCanvasElement[] = []; let shut = false;
     const first = lineUp(spotOf(g)); const at0 = spotOf(g).off; const men: P3[][] = at0 === 0 ? [first[0], first[1]] : [first[1], first[0]]; const speed = [Array(11).fill(0), Array(11).fill(0)] as number[][]; let ball: P3 = { x: spotOf(g).los, y: MID, z: 0.3 }; let hop = 0;
-    const DEP = 30;
+    const DEP = 30; const turf = turfColors(g.game.note ? { c1: home.c1 } : home);
     const size = () => { const r = c.parentElement!.clientWidth; const dpr = Math.min(2, devicePixelRatio || 1); W = r; H = Math.round(Math.max(230, Math.min(470, r * 0.42))); c.width = W * dpr; c.height = H * dpr; c.style.height = `${H}px`; x.setTransform(dpr, 0, 0, dpr, 0, 0); f = (W * 56) / (W < 600 ? 38 : 60); ch = (0.73 * H) / (0.0243 * f); hy = 0.27 * H - (f * ch) / 83; stands(); };
     /** Two pictures of the same crowd, swapped so it shimmers. */
     const stands = () => { crowd = [0, 1].map((k) => { const s = document.createElement('canvas'); s.width = Math.ceil(W * 1.5); s.height = Math.ceil(H * 0.3); const q = s.getContext('2d')!; const gr = q.createLinearGradient(0, 0, 0, s.height); gr.addColorStop(0, '#0b1424'); gr.addColorStop(1, '#1d2b3f'); q.fillStyle = gr; q.fillRect(0, 0, s.width, s.height); const step = Math.max(6, H / 52); let n = 7;
@@ -27,7 +30,7 @@ export function LiveField({ g, scene, id, ms, before, onDone, party, label }: { 
     const text = (s: string, px: number, py: number, tall: number, col: string, turn = 0, alpha = 1) => { const [sx, sy, sc] = pr(px, py); if (sx < -200 || sx > W + 200) return; const up = pr(px, py + 1); const squash = (sy - up[1]) / sc; const lean = (up[0] - sx) / sc; x.save(); x.translate(sx, sy); x.transform(1, 0, -lean, squash, 0, 0); x.rotate(turn); x.font = `700 ${tall * sc}px "Barlow Condensed", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.globalAlpha = alpha; x.fillStyle = col; x.fillText(s, 0, 0); x.restore(); };
     const field = (sp: Spot | null) => {
       const off = -(((cam - 60) * W) / 260) - W * 0.25; x.drawImage(crowd[Math.floor(last / (hop > 0 ? 160 : 520)) % 2], off, hop > 0 ? -Math.abs(Math.sin(last / 90)) * 4 : 0); const wall = pr(0, 60)[1]; const low = pr(0, 56)[1]; x.fillStyle = '#0a1210'; x.fillRect(0, wall - H * 0.03, W, low - wall + H * 0.03 + 2);
-      x.fillStyle = '#17472e'; x.fillRect(0, low, W, H - low); for (let i = 0; i < 10; i++) quad(10 + i * 10, 0, 20 + i * 10, 53.3, i % 2 ? '#2b8050' : '#24724a'); quad(0, 0, 10, 53.3, away.c1); quad(110, 0, 120, 53.3, home.c1);
+      x.fillStyle = turf[2]; x.fillRect(0, low, W, H - low); for (let i = 0; i < 10; i++) quad(10 + i * 10, 0, 20 + i * 10, 53.3, i % 2 ? turf[0] : turf[1]); quad(0, 0, 10, 53.3, away.c1); quad(110, 0, 120, 53.3, home.c1);
       const line = '#f2f7f1'; for (let i = 0; i <= 20; i++) { const X = 10 + i * 5; x.globalAlpha = i % 2 ? 0.45 : 0.9; quad(X - 0.09, 0, X + 0.09, 53.3, line); } x.globalAlpha = 0.6; for (let X = 11; X < 110; X++) { if (Math.abs(X - cam) > 45) continue; for (const y of [0.4, 17.8, 35.5, 52]) quad(X - 0.06, y, X + 0.06, y + 0.8, line); } x.globalAlpha = 1;
       quad(-0.6, -1.4, 120.6, 0, line); quad(-0.6, 53.3, 120.6, 54.4, line); [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach((n, i) => { const s = String(n); text(s, 20 + i * 10, 8, 4.6, line, 0, 0.88); text(s, 20 + i * 10, 45, 4.6, line, 0, 0.7); });
       text(away.mascot.toUpperCase(), 5, MID, 6, lum(away.c1) > 0.42 ? '#111' : '#fff', -Math.PI / 2); text(home.mascot.toUpperCase(), 115, MID, 6, lum(home.c1) > 0.42 ? '#111' : '#fff', Math.PI / 2); text(home.abbr, 60, MID, 10, '#ffffff', 0, 0.22);

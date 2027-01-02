@@ -4,7 +4,7 @@ import { programLevel } from './engine/core';
 import type { GameSim } from './engine/sim';
 import type { League } from './engine/types';
 
-export const ROUTES = ['home', 'inbox', 'roster', 'depth', 'gameplan', 'recruiting', 'staff', 'program', 'schedule', 'standings', 'stats', 'history', 'team', 'game', 'options', 'tips'] as const;
+export const ROUTES = ['home', 'inbox', 'roster', 'depth', 'gameplan', 'recruiting', 'staff', 'program', 'school', 'schedule', 'standings', 'stats', 'history', 'team', 'game', 'options', 'tips'] as const;
 export type Route = (typeof ROUTES)[number];
 interface UI { L: League | null; live: GameSim | null; route: Route; player: number | null; team: number; box: number | null; toast: { id: number; text: string } | null; ready: boolean; saveOk: boolean; busy: boolean; party: { id: number; title: string; sub: string } | null; v: number }
 

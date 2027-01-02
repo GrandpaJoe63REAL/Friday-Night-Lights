@@ -72,6 +72,7 @@ export const GUIDE: { route: Route; name: string; tips: string[] }[] = [
   { route: 'gameplan', name: 'Game plan', tips: ['Your plan resets every week. Schemes, the depth chart and focus players carry over.', 'Pick schemes that fit your players. A good fit is worth more than a favorite style.', 'Practice the part of your game that this week\'s matchup needs most.', 'Hard conditioning adds growth, but also fatigue and injuries.'] },
   { route: 'recruiting', name: 'Recruiting', tips: ['Texts and calls count for less each time you repeat them. Visits and camp invites matter most.', 'Promises are free but must be kept. Playing time means about a third of the season\'s snaps.', 'Bending the rules works until investigators come. Heat over 12 is when they start looking.'] },
   { route: 'staff', name: 'Staff', tips: ['Good assistants get offers from other schools. A raise keeps them.', 'Re-sign coaches in spring, before their commitment runs out.'] },
+  { route: 'school', name: 'Your school', tips: ['Change the name, colors, logo, uniforms and field here, any time you like.', 'A new look never changes your players, record or money.'] },
   { route: 'program', name: 'Program', tips: ['Program XP raises your level, which opens wider recruiting and better facilities.', 'Boosters want wins. The principal wants grades and good behavior. You need both.'] },
 ];
 export const WORDS: [string, string][] = [

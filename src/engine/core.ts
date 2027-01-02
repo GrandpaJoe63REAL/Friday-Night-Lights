@@ -45,7 +45,7 @@ export const bestPositions = (p: Player) => POSITIONS.map((pos) => ({ pos, ovr: 
 export const roster = (L: League, tid: number): Player[] => L.teams[tid].roster.map((id) => L.players[id]);
 export const me = (L: League): Team => L.teams[L.user];
 export const name = (p: { first: string; last: string }) => `${p.first} ${p.last}`;
-export const tname = (t: Team) => `${t.town} ${t.mascot}`;
+export const tname = (t: Pick<Team, 'town' | 'mascot'>) => `${t.town} ${t.mascot}`;
 export const canPlay = (p: Player) => !p.inj && p.elig && p.susp <= 0;
 export const status = (p: Player) => p.inj ? `Out: ${p.inj.name} (${p.inj.weeks} wk)` : !p.elig ? 'Ineligible' : p.susp > 0 ? `Suspended (${p.susp})` : 'Available';
 export const gradeName = (g: number) => ({ 7: '7th', 8: '8th', 9: 'Fr', 10: 'So', 11: 'Jr', 12: 'Sr' } as Record<number, string>)[g] ?? String(g);

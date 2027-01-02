@@ -19,6 +19,8 @@ import { GameScreen } from './screens/GameDay';
 import { OptionsScreen } from './screens/Options';
 import { TipsScreen } from './screens/Tips';
 import { TipCard } from './ui/TipCard';
+import { School } from 'lucide-react';
+import { SchoolScreen } from './screens/School';
 import { Welcome, isNew } from './ui/Welcome';
 import { Portrait } from './ui/Portrait';
 import { Signing, isSigning } from './ui/Signing';
@@ -28,10 +30,10 @@ import { loadMotion } from './ui/motion';
 
 const NAV: ([Route, string, typeof Home] | null)[] = [
   ['home', 'Office', Home], ['inbox', 'Inbox', InboxIcon], null,
-  ['roster', 'Roster', Users], ['depth', 'Depth chart', ListOrdered], ['gameplan', 'Game plan', ClipboardList], ['recruiting', 'Recruiting', Megaphone], ['staff', 'Staff', UserCog], ['program', 'Program', Building2], null,
+  ['roster', 'Roster', Users], ['depth', 'Depth chart', ListOrdered], ['gameplan', 'Game plan', ClipboardList], ['recruiting', 'Recruiting', Megaphone], ['staff', 'Staff', UserCog], ['program', 'Program', Building2], ['school', 'Your school', School], null,
   ['schedule', 'Schedule', CalendarDays], ['standings', 'Standings', Trophy], ['stats', 'Stats and awards', BarChart3], ['history', 'History', BookOpen], ['tips', 'Tips', Lightbulb], ['options', 'Options', Settings],
 ];
-const LATER_NAV: Route[] = ['program', 'schedule', 'standings', 'stats', 'history'];
+const LATER_NAV: Route[] = ['program', 'school', 'schedule', 'standings', 'stats', 'history'];
 const PHASES: [Phase, string][] = [['PRESEASON', 'Camp'], ['REGULAR', 'Season'], ['PLAYOFFS', 'Playoffs'], ['WRAPUP', 'Awards'], ['SPRING', 'Spring'], ['SUMMER', 'Summer']];
 
 const skipTo = (L: League, stop: (L: League) => boolean) => { let n = 0; while (!stop(L) && n++ < 16) finishWeek(L); };
@@ -67,7 +69,7 @@ export function App() {
   const t = me(L); const inbox = openMsgs(L).length; const at = PHASES.findIndex(([p]) => p === L.phase); const route = ui.route === 'game' && !ui.live ? 'home' : ui.route;
   // A new coach meets the everyday screens first. The record books wait until week 2, or a click on "More".
   const fold = learning(L) && !more && L.career.seasons === 0 && L.week < 2 && ['PRESEASON', 'REGULAR'].includes(L.phase) && !LATER_NAV.includes(route);
-  const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen, tips: TipsScreen }[route];
+  const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, school: SchoolScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen, tips: TipsScreen }[route];
   return (
     <div className="shell" style={{ '--team': t.c1, '--team2': t.c2 } as CSSProperties}>
       {menu && <div className="veil" style={{ zIndex: 45 }} onClick={() => setMenu(false)} />}

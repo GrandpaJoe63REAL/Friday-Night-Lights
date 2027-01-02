@@ -1,3 +1,4 @@
+import { lookOf, venue } from '../engine/school';
 import { useEffect, type CSSProperties } from 'react';
 import type { GameSim } from '../engine/sim';
 import type { PlayLog, Team } from '../engine/types';
@@ -22,5 +23,5 @@ export function Intro({ g, onDone }: { g: GameSim; onDone: () => void }) {
   useEffect(() => { const t = setTimeout(onDone, 3000); return () => clearTimeout(t); }, []);
   return <button className="intro" onClick={onDone} aria-label="Skip the introduction">
     {([1, 0] as const).map((i) => { const t = g.s[i].t; return <span key={i} className={`half ${i ? 'l' : 'r'}`} style={{ '--c': t.c1 } as CSSProperties}><Badge t={t} s={120} /><b>{t.town}</b><i>{t.mascot}, {t.w}-{t.l}</i></span>; })}
-    <span className="when">{g.game.round ?? `Week ${g.game.week}`}. {g.game.note ?? `Under the lights in ${g.s[0].t.town}`}</span></button>;
+    <span className="when">{g.game.round ?? `Week ${g.game.week}`}. {g.game.note ?? `Under the lights ${lookOf(g.s[0].t).stadium ? 'at' : 'in'} ${venue(g.s[0].t)}`}</span></button>;
 }
