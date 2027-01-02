@@ -37,7 +37,8 @@ Other commands:
 - **Recruiting.** Spend attention points on calls, camps and visits. Make promises and keep them. Bend the rules and risk investigators.
 - **The program.** Six facilities, a budget, boosters, a principal, program levels that unlock new reach, and job offers (or a firing).
 - **A tutorial.** Tips walk you through your first season, then once through each later phase. The Tips page has them all, and you can turn them off.
-- **A friendly start.** Type a name and press one button. A welcome card introduces your town, an assistant coach gives the tips, and your staff can finish camp for you.
+- **Your coach.** Build a character, pick a backstory and a coaching style, then meet the athletic director and sign your contract in a short, skippable cutscene.
+- **A friendly start.** A welcome card introduces your town, an assistant coach gives the tips, and your staff can finish camp for you.
 - **Three ways to start.** Average Joes, Small-town Underdog and Hotbed Powerhouse, with five difficulty sliders.
 
 ## Where things are
@@ -52,6 +53,7 @@ Other commands:
 | `src/engine/moments.ts` | The other coaching moments: when they come up and what each answer does |
 | `src/engine/season.ts` | Schedule, weekly loop, playoffs, awards, spring and summer |
 | `src/engine/recruit.ts`, `events.ts`, `grow.ts` | Recruiting, inbox stories, player growth |
+| `src/engine/coach.ts`, `src/ui/Portrait.tsx`, `Signing.tsx` | The coach's look and story, the drawn portraits, and the contract cutscene |
 | `src/ui/choreo.ts`, `LiveField.tsx` | Moves the players for each play, and draws the field |
 | `src/tutorial.ts` | Every tutorial tip and when it shows |
 | `src/screens/`, `src/ui/` | What you see |

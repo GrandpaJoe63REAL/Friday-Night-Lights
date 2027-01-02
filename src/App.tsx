@@ -20,6 +20,8 @@ import { OptionsScreen } from './screens/Options';
 import { TipsScreen } from './screens/Tips';
 import { TipCard } from './ui/TipCard';
 import { Welcome, isNew } from './ui/Welcome';
+import { Portrait } from './ui/Portrait';
+import { Signing, isSigning } from './ui/Signing';
 import { learning } from './engine/help';
 import { Chapter, Party } from './ui/Overlays';
 import { loadMotion } from './ui/motion';
@@ -70,7 +72,7 @@ export function App() {
     <div className="shell" style={{ '--team': t.c1, '--team2': t.c2 } as CSSProperties}>
       {menu && <div className="veil" style={{ zIndex: 45 }} onClick={() => setMenu(false)} />}
       <aside className={`side${menu ? ' open' : ''}`}>
-        <div className="id"><Badge t={t} s={46} /><div><b>{t.town} {t.mascot}</b><span>Coach {L.coachName.split(' ').slice(-1)[0]}, {record(t)}</span></div></div>
+        <div className="id"><Badge t={t} s={46} /><div><b>{t.town} {t.mascot}</b><span>Coach {L.coachName.split(' ').slice(-1)[0]}, {record(t)}</span></div>{L.coach && <Portrait look={L.coach.look} s={44} c={t.c1} c2={t.c2} />}</div>
         <nav aria-label="Main">{NAV.map((x, i) => x && fold && LATER_NAV.includes(x[0]) ? null : x ? <button key={x[0]} data-r={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{x[0] === 'inbox' && inbox > 0 && <span className="pill p">{inbox}</span>}{x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}{fold && <button onClick={() => setMore(true)}><MoreHorizontal size={18} />More screens</button>}</nav>
       </aside>
       <main>
@@ -83,7 +85,7 @@ export function App() {
       </main>
       {ui.box !== null && <BoxModal id={ui.box} onClose={() => openBox(null)} />}
       {ui.player !== null && <PlayerModal id={ui.player} onClose={() => openPlayer(null)} />}
-      {isNew(L) && <Welcome L={L} />}
+      {isSigning(L) ? <Signing L={L} /> : isNew(L) && <Welcome L={L} />}
       <Chapter L={L} /><Party L={L} />
       {ui.toast && <div className="toast" role="status" key={ui.toast.id}>{ui.toast.text}</div>}
     </div>

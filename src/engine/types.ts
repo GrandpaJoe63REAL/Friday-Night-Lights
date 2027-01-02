@@ -143,7 +143,15 @@ export interface SummerReport {
 }
 export interface Legend { pid: number; name: string; pos: Pos; num: number; years: string; ovr: number; line: string; college: string; tid: number; score: number }
 
+export type Background = 'local' | 'player' | 'teacher' | 'assistant';
+/** How the coach looks. `skin` and `hairC` are positions in the color lists in coach.ts. */
+export interface CoachLook {
+  skin: number; hair: 'short' | 'buzz' | 'curly' | 'afro' | 'long' | 'bun' | 'locs' | 'bald'; hairC: number;
+  beard: 'none' | 'stubble' | 'mustache' | 'goatee' | 'full'; eyes: 'none' | 'glasses' | 'shades'; hat: 'none' | 'cap' | 'visor' | 'beanie'; top: 'polo' | 'hoodie' | 'jacket' | 'suit';
+}
+
 export interface League {
+  coach?: { look: CoachLook; bg: Background; vow?: string };
   v: number; seed: number; rng: number; nextId: number;
   year: number; phase: Phase; week: number; springWeek: number;
   user: number; mode: Mode; coachName: string; sliders: Sliders;

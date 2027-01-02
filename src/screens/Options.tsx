@@ -2,6 +2,9 @@ import { useState } from 'react';
 import type { Sliders } from '../engine/types';
 import { setMotion } from '../ui/motion';
 import { act, parseSave, setLeague, toast, useLeague } from '../store';
+import { PRESETS } from '../engine/coach';
+import { me } from '../engine/core';
+import { LookPicker, Portrait } from '../ui/Portrait';
 import { Page, Panel, Slider } from '../ui/kit';
 
 export const SliderSet = ({ v, set }: { v: Sliders; set: (s: Sliders) => void }) => {
@@ -30,6 +33,7 @@ export function OptionsScreen() {
   };
   return <Page title="Options" sub="The game saves itself in this browser after every change.">
     <Panel title="Difficulty"><SliderSet v={L.sliders} set={(s) => act((l) => { l.sliders = s; })} /></Panel>
+    <Panel title="Your coach"><div className="lookrow"><Portrait look={L.coach?.look ?? PRESETS[0]} s={150} c={me(L).c1} c2={me(L).c2} happy /><LookPicker look={L.coach?.look ?? PRESETS[0]} c={me(L).c1} c2={me(L).c2} set={(look) => act((l) => { l.coach = { bg: 'local', ...l.coach, look }; if (!l.coach.vow) { l.tips ??= { done: [] }; if (!l.tips.done.includes('signed')) l.tips.done.push('signed'); } })} /></div></Panel>
     <div className="g2">
       <Panel title="Your save"><div className="gap"><p className="dim">Keep a backup, or move your program to another device.</p><div className="row"><button className="btn" onClick={file}>Download save</button><button className="btn" onClick={() => navigator.clipboard.writeText(JSON.stringify(L)).then(() => toast('Save copied.'), () => toast('Copying was blocked. Use Download save instead.'))}>Copy save</button><label className="btn">Load a file<input type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(load); }} /></label></div>
         <textarea id="paste-save" rows={2} aria-label="Paste a save" placeholder="Or paste a copied save here" value={text} onChange={(e) => setText(e.target.value)} />{text && <button className="btn" onClick={() => load(text)}>Load pasted save</button>}</div></Panel>

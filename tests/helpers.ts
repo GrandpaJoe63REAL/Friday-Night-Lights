@@ -1,4 +1,6 @@
 import { expect } from 'vitest';
+import { LOOKS } from '../src/engine/coach';
+import type { CoachLook } from '../src/engine/types';
 import { DEFAULT_SLIDERS, advance, newLeague, takeJob } from '../src/engine/season';
 import { answer, openMsgs } from '../src/engine/events';
 import type { League, Mode } from '../src/engine/types';
@@ -32,3 +34,6 @@ export function longRun(seed: number, mode: Mode) {
   }
   expect(L.summaries.length).toBe(8); expect(new Set(L.summaries.map((s) => s.champ)).size).toBeGreaterThan(1);
 }
+
+/** Checks that every part of a look is one the portrait can draw. */
+export function parseLook(l: CoachLook) { for (const k of ['hair', 'beard', 'eyes', 'hat', 'top'] as const) expect(LOOKS[k] as readonly string[]).toContain(l[k]); expect(LOOKS.skin[l.skin]).toBeDefined(); expect(LOOKS.hairC[l.hairC]).toBeDefined(); }
