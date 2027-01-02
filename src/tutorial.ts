@@ -67,6 +67,7 @@ export function markTip(L: League, id: string) { L.tips ??= { done: [] }; if (!L
 
 /** The Tips page: what matters on each screen, to look up any time. */
 export const GUIDE: { route: Route; name: string; tips: string[] }[] = [
+  { route: 'inbox', name: 'Inbox', tips: ['When a message is about a player, you see where they line up and who steps in if they sit out.', 'Pick the depth chart button on a message to change that spot.'] },
   { route: 'roster', name: 'Roster', tips: ['Click any player to see ratings, put them in study hall or change their position.', 'A new position takes weeks to learn, so switch players in camp or spring.', 'Low morale can make a player transfer. Playing time and winning help.'] },
   { route: 'depth', name: 'Depth chart', tips: ['Pick a card, then pick who should play there. Full list shows every backup in order.', 'The letter under a card compares that starter with everyone in the state who starts at the position.', 'The number on a card is how well that player does at that spot, not their overall rating.', 'Leave it to your staff and the lineup updates itself when someone is hurt.'] },
   { route: 'gameplan', name: 'Game plan', tips: ['Your plan resets every week. Schemes, the depth chart and focus players carry over.', 'Pick schemes that fit your players. A good fit is worth more than a favorite style.', 'Practice the part of your game that this week\'s matchup needs most.', 'Hard conditioning adds growth, but also fatigue and injuries.'] },

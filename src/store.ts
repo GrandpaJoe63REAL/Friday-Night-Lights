@@ -6,9 +6,9 @@ import type { League } from './engine/types';
 
 export const ROUTES = ['home', 'inbox', 'roster', 'depth', 'gameplan', 'recruiting', 'staff', 'program', 'school', 'schedule', 'standings', 'stats', 'history', 'team', 'game', 'options', 'tips'] as const;
 export type Route = (typeof ROUTES)[number];
-interface UI { L: League | null; live: GameSim | null; route: Route; player: number | null; team: number; box: number | null; toast: { id: number; text: string } | null; ready: boolean; saveOk: boolean; busy: boolean; party: { id: number; title: string; sub: string } | null; v: number }
+interface UI { L: League | null; live: GameSim | null; route: Route; player: number | null; spot: { side: 'off' | 'def' | 'st'; id: string } | null; team: number; box: number | null; toast: { id: number; text: string } | null; ready: boolean; saveOk: boolean; busy: boolean; party: { id: number; title: string; sub: string } | null; v: number }
 
-const ui: UI = { L: null, live: null, route: 'home', player: null, team: 0, box: null, toast: null, ready: false, saveOk: true, busy: false, party: null, v: 0 };
+const ui: UI = { L: null, live: null, route: 'home', player: null, spot: null, team: 0, box: null, toast: null, ready: false, saveOk: true, busy: false, party: null, v: 0 };
 const subs = new Set<() => void>();
 const ping = () => { ui.v++; subs.forEach((f) => f()); };
 /** The league is one mutable object. Screens re-render whenever the version number moves. */
@@ -35,6 +35,9 @@ addEventListener('hashchange', () => { const h = (location.hash.slice(1) || 'hom
 // ---------- actions ----------
 export function setLeague(L: League | null) { ui.L = L; ui.live = null; ui.player = null; ui.box = null; if (L) save(); else void put(null).catch(() => {}); go('home'); }
 export function go(r: Route) { ui.route = r; ui.player = null; ui.box = null; if (location.hash.slice(1) !== r) location.hash = r; ping(); document.querySelector('main')?.scrollTo(0, 0); }
+/** Opens the depth chart with one spot already picked. */
+export function openSpot(side: 'off' | 'def' | 'st', id: string) { ui.spot = { side, id }; go('depth'); }
+export const takeSpot = () => { const s = ui.spot; ui.spot = null; return s; };
 export function openTeam(tid: number) { ui.team = tid; go('team'); }
 export function openPlayer(id: number | null) { ui.player = id; ping(); }
 export function openBox(id: number | null) { ui.box = id; ping(); }

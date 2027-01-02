@@ -51,6 +51,7 @@ Other commands:
 | `src/engine/school.ts`, `src/ui/SchoolEditor.tsx` | Your school's name, colors, logo, uniforms, stadium and field |
 | `src/engine/depth.ts` | Lineups, unit ratings and scheme fit |
 | `src/engine/lineup.ts`, `src/ui/Lineup.tsx` | The lineup cards on the depth chart: who stands where, grades against the state, swaps |
+| `src/ui/DepthSpot.tsx` | A player's depth chart spot, shown on inbox messages and player cards |
 | `src/engine/sim.ts` | The play-by-play game engine and the biggest calls |
 | `src/engine/moments.ts` | The other coaching moments: when they come up and what each answer does |
 | `src/engine/season.ts` | Schedule, weekly loop, playoffs, awards, spring and summer |

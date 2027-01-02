@@ -120,7 +120,7 @@ export type Phase = 'PRESEASON' | 'REGULAR' | 'PLAYOFFS' | 'WRAPUP' | 'SPRING' |
 export interface MsgOption { id: string; label: string; detail: string }
 export interface Msg {
   id: number; year: number; week: number; from: string; title: string; body: string;
-  kind: string; pid?: number; tid?: number; data?: Record<string, number | string>;
+  kind: string; pid?: number; pids?: number[]; tid?: number; data?: Record<string, number | string>;
   options?: MsgOption[]; outcome?: string; read?: boolean;
 }
 export interface News { year: number; week: number; text: string; mine: boolean }

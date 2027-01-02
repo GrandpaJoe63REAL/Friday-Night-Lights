@@ -12,12 +12,12 @@ import { lum, tone } from './kit';
 const short = (p: Player) => `${p.first[0]}. ${p.last}`;
 const TIERS: [number, string][] = [[80, 'Elite'], [68, 'Great'], [57, 'Good'], [46, 'Average'], [0, 'Raw']];
 const FITS = 2;
-const Face = ({ L, p, c, c2 }: { L: League; p: Player; c: string; c2: string }) => <svg viewBox="-8 8 216 203" aria-hidden="true"><CoachArt look={playerLook(L, p)} c={c} c2={c2} num={p.num} /></svg>;
+export const Face = ({ L, p, c, c2 }: { L: League; p: Player; c: string; c2: string }) => <svg viewBox="-8 8 216 203" aria-hidden="true"><CoachArt look={playerLook(L, p)} c={c} c2={c2} num={p.num} /></svg>;
 
 /** The lineup drawn where it lines up: a card for every starter, with the backups underneath. Pick a card, then pick who should take that spot. */
-export function Lineup({ side }: { side: Side }) {
+export function Lineup({ side, first }: { side: Side; first?: string }) {
   const L = useLeague(); const t = me(L); const plan = t.plan; const d = depthFor(L, t); const slots = slotsFor(plan); const st = startersFor(L, t, d); const spots = spotsFor(plan, side);
-  const [sel, setSel] = useState<string | null>(null); const [drag, setDrag] = useState<number | null>(null); const [other, setOther] = useState(false); const field = useRef<HTMLDivElement>(null);
+  const [sel, setSel] = useState<string | null>(first ?? null); const [drag, setDrag] = useState<number | null>(null); const [other, setOther] = useState(false); const field = useRef<HTMLDivElement>(null);
   const all = useMemo(() => stateStarters(L), [L, L.year, L.week, L.phase]); const r = teamRatings(L, L.user);
   const at = (x: Spot): Player | undefined => st[x.pos][x.i]; const cur = spots.find((x) => x.id === sel); const who = cur && at(cur);
   const starting = new Map(spots.flatMap((x) => { const p = at(x); return p ? [[p.id, x] as const] : []; }));

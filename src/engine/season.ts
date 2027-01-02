@@ -187,19 +187,19 @@ export function finishWeek(L: League, live?: GameSim) {
 /** Messages do not wait forever. Letting one slide costs a little trust. */
 function expireMsgs(L: League, weeks: number) { for (const m of openMsgs(L)) if (L.week - m.week >= weeks) { m.outcome = 'You never answered, and the moment passed.'; if (m.kind !== 'poswitch') trust(L, -1); } }
 function playersWeek(L: League, r: Rng) {
-  const check = ELIG_WEEKS.includes(L.week); const cut = minGpa(L); const newlyOut: string[] = [];
+  const check = ELIG_WEEKS.includes(L.week); const cut = minGpa(L); const newlyOut: Player[] = [];
   for (const t of L.teams) {
     const mine = t.tid === L.user; const load = mine ? L.plan.load : 'normal'; const rec = (load === 'rest' ? 34 : load === 'hard' ? 17 : 25) + t.fac.training * 0.7 + skill(t, 'sc_cond') * 3; const study = skill(t, 'aa_study') * 0.02 + t.fac.classroom * 0.004; const cult = skill(t, 'hc_cult') * 0.7; const played = L.games.some((x) => x.week === L.week && x.played && (x.home === t.tid || x.away === t.tid));
     for (const p of roster(L, t.tid)) {
       p.fatigue = clamp(p.fatigue - rec, 0, 100); if (p.inj && --p.inj.weeks <= 0) { if (mine && p.starter) addNews(L, `${name(p)} is cleared to return.`, true); p.inj = null; } if (p.susp > 0 && played) p.susp--;
       const target = clamp(1.45 + p.aca * 0.025 + study * 5 + (p.study ? 0.45 * (1 + skill(t, 'aa_tutor') * 0.3) : 0), 0, 4); p.gpa = +clamp(p.gpa + (target - p.gpa) * 0.09 + study * 0.3 + r.norm(0, 0.06), 0, 4).toFixed(2);
-      if (check) { const was = p.elig; p.elig = p.gpa >= cut; if (mine && was && !p.elig) newlyOut.push(name(p)); }
+      if (check) { const was = p.elig; p.elig = p.gpa >= cut; if (mine && was && !p.elig) newlyOut.push(p); }
       p.morale = clamp(p.morale + (66 - p.morale) * 0.05 + cult + (load === 'rest' ? 0.6 : load === 'hard' ? -0.9 : 0) + r.norm(0, 1.4) - (mine && !p.starter && p.grade === 12 && p.ovr > 48 ? 1.2 : 0), 0, 100);
       if (canPlay(p) || p.grade < 12) { let n = 0.05 + p.we * 0.0014; if (mine) { n *= load === 'hard' ? 1.5 : load === 'rest' ? 0.4 : 1; if (L.plan.practice === 'fundamentals') n += 0.12; if (L.plan.focus.includes(p.id)) n += 0.42; if (p.study) n *= 0.6; } if (p.ovr >= p.pot) n *= 0.3; if (p.inj) n = 0; if (r.chance(Math.min(1, n * 1.6))) grow(r, p, 0.6, t); }
       if (mine && (p.fam[p.pos] ?? 0) < 100) p.fam[p.pos] = clamp((p.fam[p.pos] ?? 0) + 3, 0, 100);
     }
   }
-  if (newlyOut.length) pushMsg(L, { from: 'Registrar', title: 'Progress reports are out', body: `Below the ${cut.toFixed(2)} cutoff and ineligible for three weeks: ${newlyOut.join(', ')}. Study hall helps before the next check.`, kind: 'info' }); else if (check) pushMsg(L, { from: 'Registrar', title: 'Progress reports are out', body: 'Nobody new lost eligibility. Team GPA: ' + teamGpa(L).toFixed(2) + '.', kind: 'info' });
+  if (newlyOut.length) pushMsg(L, { from: 'Registrar', title: 'Progress reports are out', body: `Below the ${cut.toFixed(2)} cutoff and ineligible for three weeks: ${newlyOut.map(name).join(', ')}. Study hall helps before the next check.`, kind: 'info', pids: newlyOut.map((p) => p.id) }); else if (check) pushMsg(L, { from: 'Registrar', title: 'Progress reports are out', body: 'Nobody new lost eligibility. Team GPA: ' + teamGpa(L).toFixed(2) + '.', kind: 'info' });
 }
 function compliance(L: League, r: Rng) {
   if (r.chance(Math.max(0, L.heat - 12) / 900)) {

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { me } from '../src/engine/core';
 import { DEF_LIST, OFF_LIST } from '../src/engine/data';
 import { depthFor, slotsFor, startersFor } from '../src/engine/depth';
-import { playerLook, spotGrade, spotsFor, stateStarters, swapIn } from '../src/engine/lineup';
+import { playerLook, roleIfMoved, roleOf, spotGrade, spotsFor, stateStarters, swapIn } from '../src/engine/lineup';
 import { make } from './helpers';
 
 it('gives all eleven starters a card of their own in every scheme', () => {
@@ -21,4 +21,10 @@ it('swaps players without losing anyone', () => {
 it('grades a starter against the state and keeps faces steady', () => {
   const L = make(5); const all = stateStarters(L); const q = all.QB; expect(q.length).toBeGreaterThan(20); expect(spotGrade(99, q)).toBe('A+'); expect(spotGrade(1, q)).toBe('F'); expect(spotGrade(q[Math.floor(q.length / 2)], q)).toMatch(/[BC]/);
   const p = L.players[me(L).roster[0]]; expect(playerLook(L, p)).toEqual(playerLook(L, p));
+});
+it('says where a player lines up and who steps in', () => {
+  const L = make(5); const t = me(L); const st = startersFor(L, t); const g = st.OL[3]; const r = roleOf(L, g); expect(r.starts.map((x) => x.id)).toContain('RG'); expect(r.out).toBe(false); expect(r.next[0].pos).toBe('OL'); expect(st.OL.some((p) => p.id === r.next[0].p.id)).toBe(false);
+  g.susp = 1; const o = roleOf(L, g); expect(o.out).toBe(true); expect(o.starts.map((x) => x.id)).toContain('RG'); expect(o.next[0].p.id).toBe(r.next[0].p.id); expect(startersFor(L, t).OL.some((p) => p.id === o.next[0].p.id)).toBe(true); g.susp = 0;
+  const qb2 = L.players[depthFor(L, t).QB[1]]; const b = roleOf(L, qb2); if (!b.starts.length) expect(b.backup).toMatchObject({ pos: 'QB', line: 1, ahead: { id: st.QB[0].id } });
+  const was = JSON.stringify(g); const m = roleIfMoved(L, g, 'DL'); expect(m.p.pos).toBe('DL'); expect(m.role.starts.length + (m.role.backup?.line ?? 0)).toBeGreaterThan(0); expect(JSON.stringify(g)).toBe(was);
 });
