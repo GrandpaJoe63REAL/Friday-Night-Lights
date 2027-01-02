@@ -69,11 +69,13 @@ export function makeStaff(r: Rng, id: number, role: StaffRole, quality: number, 
     id, first: r.pick(FIRST), last: r.pick(LAST), role, arch: a.name, age: r.int(26, 62), lvl, xp: r.int(0, 60), pts: lvl, skills: {},
     pay: 0, years: r.int(1, 3), teach: clamp(Math.round(34 + quality * 0.4 + r.norm(0, 8)), 20, 95),
   };
+  // A Student GM is a teenager who leaves at graduation. "Teaching" is their film IQ.
+  if (role === 'FA') { s.age = r.int(15, 17); s.years = 18 - s.age; s.lvl = s.pts = clamp(Math.round(quality / 25 + r.norm(0.6, 0.7)), 1, 5); s.teach = clamp(Math.round(22 + quality * 0.62 + r.norm(0, 7)), 15, 95); }
   autoLearn(r, s);
   s.pay = staffPay(s);
   return s;
 }
-export const staffPay = (s: Staff) => s.role === 'HC' ? 0 : Math.round((1800 + s.lvl * 900 + s.teach * 26) / 100) * 100;
+export const staffPay = (s: Staff) => s.role === 'HC' ? 0 : s.role === 'FA' ? 200 + s.lvl * 100 : Math.round((1800 + s.lvl * 900 + s.teach * 26) / 100) * 100;
 
 export function styleOf(p: Team['pers']): string {
   const a = p.aggr > 0.62 ? 'Gambler' : p.aggr < 0.38 ? 'Conservative' : 'Balanced';

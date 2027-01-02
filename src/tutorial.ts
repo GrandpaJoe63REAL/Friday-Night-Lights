@@ -32,7 +32,7 @@ export const BASICS: Tip[] = [
   { id: 'kickoff', phase: WEEK, route: 'home', at: PLAY, title: 'It is Friday night', text: () => 'This is the fun part. Press the orange Play button to coach the game yourself. Win or lose, we learn something tonight.', done: played },
   { id: 'grades', phase: WEEK, route: 'roster', title: 'Watch grades and tired legs', text: (L) => `Any GPA below ${minGpa(L).toFixed(2)} in weeks 3, 6 and 9 means a player sits out. Click a player in trouble and turn on Study hall. High fatigue leads to injuries, so use a Light workload when legs are heavy.`, when: played },
   { id: 'money', phase: WEEK, route: 'program', at: '[data-tip=facilities]', title: 'Build the program', text: () => 'Save up for facilities. The weight room helps every player grow, so it is a good first goal. Run the fundraising drive once a year for extra money.', when: played },
-  { id: 'basics', phase: WEEK, route: 'home', title: 'You know the basics', text: () => 'Each week: answer messages, scout, set a new game plan, recruit, then play. The This week list keeps track for you. I will be back when the playoffs, spring and summer arrive.', when: played },
+  { id: 'basics', phase: WEEK, route: 'home', title: 'You know the basics', text: () => 'Each week: answer messages, scout, set a new game plan, recruit, then play. The red box in the menu lists what is left. I will be back when the playoffs, spring and summer arrive.', when: played },
 ];
 /** One tip the first time each later phase comes around. */
 export const LATER: Tip[] = [
@@ -44,7 +44,7 @@ export const LATER: Tip[] = [
 /** Tips for the live game. */
 export const GAME: Record<'play' | 'call' | 'final', { title: string; text: string; at: string }> = {
   play: { title: 'Coaching a live game', text: 'Press Play to watch, or To my next call to jump to the next big decision. Open Adjustments to change your plan between plays.', at: '.ctl' },
-  call: { title: 'Your call', text: 'The game stops when it needs a head coach. Read what each option does, then tap one or press its number. The Staff pick is your assistants\' advice. Use "Ask me about" to get more or fewer calls, and see how they worked out under Your calls.', at: '.decide' },
+  call: { title: 'Your call', text: 'The game stops when it needs a head coach. Each option shows its risk and your Student GM\'s odds, which get closer to the truth as they improve. Tap one or press its number. Use "Ask me about" to get more or fewer calls, and see how they worked out under Your calls.', at: '.decide' },
   final: { title: 'That is the ball game', text: 'The box score shows how everyone graded. Press Finish the week to go back to your office.', at: '.page .btn.go' },
 };
 
@@ -72,7 +72,7 @@ export const GUIDE: { route: Route; name: string; tips: string[] }[] = [
   { route: 'depth', name: 'Depth chart', tips: ['Pick a card, then pick who should play there. Full list shows every backup in order.', 'The letter under a card compares that starter with everyone in the state who starts at the position.', 'The number on a card is how well that player does at that spot, not their overall rating.', 'Leave it to your staff and the lineup updates itself when someone is hurt.'] },
   { route: 'gameplan', name: 'Game plan', tips: ['Your plan resets every week. Schemes, the depth chart and focus players carry over.', 'Pick schemes that fit your players. A good fit is worth more than a favorite style.', 'Practice the part of your game that this week\'s matchup needs most.', 'Hard conditioning adds growth, but also fatigue and injuries.'] },
   { route: 'recruiting', name: 'Recruiting', tips: ['Texts and calls count for less each time you repeat them. Visits and camp invites matter most.', 'Promises are free but must be kept. Playing time means about a third of the season\'s snaps.', 'Bending the rules works until investigators come. Heat over 12 is when they start looking.'] },
-  { route: 'staff', name: 'Staff', tips: ['Good assistants get offers from other schools. A raise keeps them.', 'Re-sign coaches in spring, before their commitment runs out.'] },
+  { route: 'staff', name: 'Staff', tips: ['Good assistants get offers from other schools. A raise keeps them.', 'Re-sign coaches in spring, before their commitment runs out.', 'Your Student GM crunches film for your odds in games. Film IQ, skills and a better film room make those numbers more accurate. They leave at graduation, so keep an eye out for the next one.'] },
   { route: 'school', name: 'Your school', tips: ['Change the name, colors, logo, uniforms and field here, any time you like.', 'A new look never changes your players, record or money.'] },
   { route: 'program', name: 'Program', tips: ['Program XP raises your level, which opens wider recruiting and better facilities.', 'Boosters want wins. The principal wants grades and good behavior. You need both.'] },
 ];

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { SAVE_VERSION, finishWeek, needsPlan, startUserGame } from './engine/season';
+import { SAVE_VERSION, finishWeek, needsPlan, startUserGame, updateSave } from './engine/season';
 import { programLevel } from './engine/core';
 import type { GameSim } from './engine/sim';
 import type { League } from './engine/types';
@@ -23,7 +23,7 @@ let timer = 0;
 function save() { clearTimeout(timer); timer = window.setTimeout(flush, 500); }
 async function flush() { clearTimeout(timer); try { if (ui.L) await put(JSON.stringify(ui.L)); if (!ui.saveOk) { ui.saveOk = true; ping(); } } catch { if (ui.saveOk) { ui.saveOk = false; ping(); } } }
 addEventListener('visibilitychange', () => { if (document.hidden) void flush(); });
-export function parseSave(s: string): League { const L = JSON.parse(s) as League; if (L?.v !== SAVE_VERSION || !Array.isArray(L.teams) || !L.players) throw new Error('This is not a Friday Night Lights save.'); return L; }
+export function parseSave(s: string): League { const L = JSON.parse(s) as League; if (L?.v !== SAVE_VERSION || !Array.isArray(L.teams) || !L.players) throw new Error('This is not a Friday Night Lights save.'); return updateSave(L); }
 
 export async function boot() {
   try { const s = await get(); if (s) ui.L = parseSave(s); } catch { ui.saveOk = typeof indexedDB !== 'undefined'; }

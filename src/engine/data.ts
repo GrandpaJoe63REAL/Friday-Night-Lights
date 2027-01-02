@@ -129,9 +129,15 @@ export const SKILLS: Record<StaffRole, SkillInfo[]> = {
     sk('aa_char', 'Character Counts', 'Future', 'Fewer off-field incidents.', '-12% incidents'),
     sk('aa_college', 'Scholarship Liaison', 'Future', 'More college offers for seniors.', '+1 point on each college evaluation'),
   ],
+  FA: [
+    sk('fa_eye', 'Film Grinder', 'Film room', 'Every number in every call is closer to the truth.', '+5% accuracy on all calls'),
+    sk('fa_scout', 'Opponent Tendencies', 'Film room', 'Knows what the other team does before they do it.', '+8% accuracy on defense'),
+    sk('fa_chart', 'Fourth-Down Chart', 'Numbers', 'Go, kick or punt, worked out ahead of time.', '+8% accuracy on fourth downs and kicks'),
+    sk('fa_clock', 'Clock Math', 'Numbers', 'Stays calm when the clock runs down.', '+8% accuracy late in each half'),
+  ],
 };
 export const MAX_RANK = 3;
-export const ROLE_NAME: Record<StaffRole, string> = { HC: 'Head coach', OC: 'Offensive coordinator', DC: 'Defensive coordinator', ST: 'Special teams', SC: 'Strength & conditioning', AA: 'Academic advisor' };
+export const ROLE_NAME: Record<StaffRole, string> = { HC: 'Head coach', OC: 'Offensive coordinator', DC: 'Defensive coordinator', ST: 'Special teams', SC: 'Strength & conditioning', AA: 'Academic advisor', FA: 'Student GM' };
 export const ARCHETYPES: Record<StaffRole, { name: string; desc: string; skills: string[]; off?: Offense[]; def?: Defense[] }[]> = {
   HC: [
     { name: 'Scheme Specialist', desc: 'Wins with the chalkboard. Schemes install faster and fit better.', skills: ['hc_teach'] },
@@ -159,6 +165,10 @@ export const ARCHETYPES: Record<StaffRole, { name: string; desc: string; skills:
   AA: [
     { name: 'Study Hall Enforcer', desc: 'No homework, no practice.', skills: ['aa_study', 'aa_tutor'] },
     { name: 'College Counselor', desc: 'Knows every college recruiter.', skills: ['aa_college', 'aa_char'] },
+  ],
+  FA: [
+    { name: 'Stats Whiz', desc: 'A student who turns every play into a number.', skills: ['fa_chart', 'fa_clock'] },
+    { name: 'Film Junkie', desc: 'A student who watches every opponent three times.', skills: ['fa_eye', 'fa_scout'] },
   ],
 };
 

@@ -6,7 +6,7 @@ import type { League, WeekPlan } from './types';
 /** Helpers for new coaches. Nothing here runs unless the coach asks or is in a first season with tips on. */
 export const learning = (L: League) => !L.tips?.off && (L.career.seasons === 0 || !!L.tips?.again);
 /** The assistant who gives the tips. */
-export function guide(L: League): string { const s = me(L).staff.find((x) => x.role === 'OC') ?? me(L).staff.find((x) => x.role !== 'HC'); return s ? `Coach ${s.last}` : 'Your staff'; }
+export function guide(L: League): string { const s = me(L).staff.find((x) => x.role === 'OC') ?? me(L).staff.find((x) => x.role !== 'HC' && x.role !== 'FA'); return s ? `Coach ${s.last}` : 'Your staff'; }
 export const prepLeft = (L: League) => !L.campDone || roster(L, L.user).filter((p) => p.captain).length < 3 || me(L).staff.some((s) => s.pts > 0);
 /** Finishes whatever is left of camp with safe choices. Anything the coach already chose stays. */
 export function staffPrep(L: League): string {

@@ -23,6 +23,7 @@ interface Side {
   /** Out for the whole game by the coach's choice. */ sat: Set<number>; /** A short-lived emotional lift that fades with every snap. */ lift: number;
 }
 export const fgProb = (kick: number, dist: number) => clamp(1.16 - (dist - 17) * 0.0275 + (kick - 50) * 0.008 - (dist > 42 ? (dist - 42) * 0.02 : 0), 0.02, 0.97);
+const s1 = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export { clock };
 
@@ -106,10 +107,21 @@ export class GameSim {
   winProb(): number {
     const [h, a] = this.s; const left = this.done || this.ot ? 1 : (4 - this.q) * 720 + this.clk;
     if (this.done) return h.box.pts > a.box.pts ? 1 : 0;
-    const str = (h.u.passO + h.u.runO + h.u.passD + h.u.runD + 2 * h.off + 2 * h.def - a.u.passO - a.u.runO - a.u.passD - a.u.runD - 2 * a.off - 2 * a.def) / 4;
+    const base = (h.u.passO + h.u.runO + h.u.passD + h.u.runD + 2 * h.off + 2 * h.def - a.u.passO - a.u.runO - a.u.passD - a.u.runD - 2 * a.off - 2 * a.def) / 4;
+    // Halftime fixes, practice and a lift on the sideline all count. A lift is gone after about 25 snaps.
+    const extra = (s: Side) => s.practice.run + s.practice.pass + s.practice.rund + s.practice.passd + 4 * s.lift * Math.min(1, 25 / Math.max(1, left / 24)); const str = base + (extra(h) - extra(a)) / 4;
     const ball = (this.off === 0 ? 1 : -1) * (this.yl / 100) * 2.4;
     const m = h.box.pts - a.box.pts + ball + str * 1.7 * (left / 2880);
     return 1 / (1 + Math.exp(-m / (1.2 + 7.6 * Math.sqrt(left / 2880))));
+  }
+  /** The user's win chance right now. */
+  get myChance() { const w = this.winProb(); return this.userSide === 1 ? 1 - w : w; }
+  /** A separate copy to try an answer on. Nothing done to it touches the real game, the league or the real dice. */
+  fork(seed: number): GameSim {
+    const f = Object.assign(Object.create(GameSim.prototype), this) as GameSim; f.r = new Rng(seed); f.ask = 'none'; f.plays = []; f.calls = []; f.drives = [...this.drives]; f.injuries = [...this.injuries];
+    f.s = this.s.map((s) => ({ ...s, t: { ...s.t, agg: { ...s.t.agg } }, plan: { ...s.plan }, box: { ...s.box, q: [...s.box.q] }, tired: new Map(s.tired), on: { ...s.on }, practice: { ...s.practice }, bench: new Set(s.bench), sat: new Set(s.sat) })) as [Side, Side];
+    f.stats = new Map(); f.pts = new Map(); f.mood = new Map(); f.risky = new Set(this.risky); f.asked = new Set(this.asked); f.uses = new Map(this.uses);
+    f.drive = this.drive && { ...this.drive }; f.kick = this.kick && { ...this.kick }; f.feed = this.feed && { ...this.feed }; f.decision = this.decision; return f;
   }
   get kicking() { return this.kick !== null; }
   get kickBy() { return this.kick?.by ?? -1; }
@@ -135,7 +147,7 @@ export class GameSim {
   get D() { return this.s[1 - this.off]; }
   get lead() { return this.O.box.pts - this.D.box.pts; }
   get late() { return (this.q === 2 || this.q === 4) && this.clk <= 120; }
-  spot() { const y = Math.round(this.yl); return y === 50 ? 'midfield' : y < 50 ? `the ${this.O.t.abbr} ${y}` : `the ${this.D.t.abbr} ${100 - y}`; }
+  spot() { const y = Math.max(1, Math.min(99, Math.round(this.yl))); return y === 50 ? 'midfield' : y < 50 ? `the ${this.O.t.abbr} ${y}` : `the ${this.D.t.abbr} ${100 - y}`; }
   downText() { if (this.pat !== null) return 'Try for the extra point'; if (this.kick) return 'Kickoff'; const n = ['1st', '2nd', '3rd', '4th'][this.dn - 1]; return `${n} & ${this.yl + this.dist >= 100 ? 'goal' : Math.max(1, Math.round(this.dist))} at ${this.spot()}`; }
 
   // ---- decisions ----
@@ -149,14 +161,14 @@ export class GameSim {
     if (this.kick) {
       if (this.kick.by === this.userSide && !this.kick.free && this.q === 4 && this.clk < 240 && this.s[this.userSide].box.pts < this.s[1 - this.userSide].box.pts && this.want(`ons${dk}`))
         return { kind: 'kickoff', title: 'Kickoff call', prompt: `You trail by ${this.s[1 - this.userSide].box.pts - this.s[this.userSide].box.pts} with ${clock(this.clk)} left.`, options: [
-          { id: 'deep', label: 'Kick it deep', detail: `Play defense. You have ${this.s[this.userSide].to} timeouts.` }, { id: 'onside', label: 'Onside kick', detail: 'About a 1 in 5 chance to recover. Fail and they start near midfield.' }], rec: this.clk < 110 ? 'onside' : 'deep' };
+          { id: 'deep', label: 'Kick it deep', detail: `Play defense. You have ${this.s[this.userSide].to} timeouts.` }, { id: 'onside', label: 'Onside kick', detail: 'A steal if you recover it. Your offense gets right back on the field.' }], rec: this.clk < 110 ? 'onside' : 'deep' };
       return null;
     }
     if (this.pat !== null) {
       if (mineO && this.want(`pat${dk}`, this.q === 4 || this.ot ? 'key' : 'all')) {
         const d = this.lead; const two = [-2, -5, -10, 1, 5, 12].includes(d);
         return { kind: 'pat', title: 'After the touchdown', prompt: `You ${d > 0 ? `lead by ${d}` : d < 0 ? `trail by ${-d}` : 'are tied'}.`, options: [
-          { id: 'kick', label: 'Kick the extra point', detail: `${Math.round(fgProb(this.O.on.K[0]?.ovr ?? 20, 20) * 100)}% chance for 1 point.` }, { id: 'two', label: 'Go for two', detail: 'About a 42% chance for 2 points.' }], rec: two ? 'two' : 'kick' };
+          { id: 'kick', label: 'Kick the extra point', detail: `1 point. Your kicker is rated ${this.O.on.K[0]?.ovr ?? 20}.` }, { id: 'two', label: 'Go for two', detail: 'One play from the 3 for 2 points.' }], rec: two ? 'two' : 'kick' };
       }
       return null;
     }
@@ -167,10 +179,11 @@ export class GameSim {
       if (this.dn === 4) {
         const fg = 117 - this.yl; const need = Math.max(1, Math.round(this.dist)); const key = this.dist <= 3 || this.yl >= 60 || (this.q === 4 && this.clk < 300 && this.lead < 0);
         if (this.want(`4th${dk}`, key ? 'key' : 'all')) {
-          const opts: DecisionOption[] = [{ id: 'go', label: 'Go for it', detail: `About a ${Math.round(this.goProb() * 100)}% chance to gain ${need}.` }];
-          if (fg <= 55) opts.push({ id: 'fg', label: `${Math.round(fg)}-yard field goal`, detail: `${Math.round(this.kickProb(fg) * 100)}% chance for 3 points.` });
+          const opts: DecisionOption[] = [{ id: 'go', label: 'Go for it', detail: `Keep the drive alive. You need ${s1(need, 'yard')}.` }];
+          if (fg <= 55) opts.push({ id: 'fg', label: `${Math.round(fg)}-yard field goal`, detail: `3 points. Your kicker is rated ${this.O.on.K[0]?.ovr ?? 20}.` });
           if (this.yl < 72 && !this.ot) opts.push({ id: 'punt', label: 'Punt', detail: 'Make them drive the long way.' });
-          if (this.yl < 72 && this.yl > 15 && !this.ot && this.dist <= 8 && !this.used('fake')) opts.push({ id: 'fake', label: 'Fake the punt', detail: `About a ${Math.round(this.fakeProb() * 100)}% chance to get it. You can only surprise them once.` });
+          if (this.yl < 72 && this.yl > 15 && !this.ot && this.dist <= 8 && !this.used('fake')) opts.push({ id: 'fake', label: 'Fake the punt', detail: 'Nobody expects it. You can only surprise them once.' });
+          if (this.dist <= 6 && !this.ot && !this.used('hard')) opts.push({ id: 'hard', label: 'Hard count', detail: 'Bark the signals and hope they jump offside. Then you choose again.' });
           const rec = this.aiFourth(0.5); return { kind: 'fourth', title: `4th & ${need}`, prompt: `Ball on ${this.spot()}. ${this.lead === 0 ? 'Tied game' : this.lead > 0 ? `You lead by ${this.lead}` : `You trail by ${-this.lead}`}, ${this.ot ? 'overtime' : `${clock(this.clk)} left in the ${['1st', '2nd', '3rd', '4th'][this.q - 1]}`}.`, options: opts, rec: opts.some((o) => o.id === rec) ? rec : 'go' };
         }
       }
@@ -322,7 +335,7 @@ export class GameSim {
     const O = this.O; const D = this.D; const r = this.r; if (!this.drive) this.beginDrive();
     if (this.dn === 4) {
       O.t.agg.fourth++; const c = this.call ?? this.aiFourth(O.plan.aggr / 100); this.call = null;
-      if (c === 'punt') return this.punt(); if (c === 'fg') return this.fieldGoal(); if (c === 'fake') return this.fakePunt();
+      if (c === 'hard') return this.hardCount(); if (c === 'punt') return this.punt(); if (c === 'fg') return this.fieldGoal(); if (c === 'fake') return this.fakePunt();
       O.box.t4++; O.t.agg.fourthGo++; this.log('info', 0, `${O.t.town} is going for it on 4th & ${Math.max(1, Math.round(this.dist))}.`);
     }
     if (this.yl >= 80 && !this.rzCount) { this.rzCount = true; O.box.rz++; }
@@ -342,6 +355,7 @@ export class GameSim {
     const isBlitz = r.chance(blitz / 170); if (isBlitz) D.t.agg.blitz++;
     if (oc) {
       if (oc === 'power') return this.runPlay({ run: u.run + 2 }, isBlitz, 'power');
+      if (oc === 'reverse') return this.runPlay(u, false, 'reverse');
       if (oc === 'draw') return this.runPlay({ run: u.run + (isBlitz ? 12 : 4) }, false, 'draw');
       const f: Force = oc === 'sticks' ? { depth: this.dist > 7 ? 'mid' : 'short', air: this.dist + r.range(-1, 2), comp: this.dist > 7 ? -0.012 * (this.dist - 8) : -0.02 * Math.max(0, this.dist - 2) }
         : oc === 'screen' ? { depth: 'short', air: r.range(-3, 1), comp: 0.11, int: -0.012, sack: 0.35, burst: isBlitz ? 0.3 : 0.07 }
@@ -355,22 +369,23 @@ export class GameSim {
 
   /** The share of touches the coach asked for, or that the defense takes away. */
   private touches(p: Player) { return (this.off === this.userSide && this.feed?.id === p.id ? (this.feed.until > this.drives.length ? 3 : this.mode === 'decoy' ? 0.4 : 1) : 1) * (this.off !== this.userSide && this.shadow === p.id ? 0.6 : 1); }
-  private runPlay(u: { run: number }, blitz: boolean, how?: 'power' | 'draw') {
+  private runPlay(u: { run: number }, blitz: boolean, how?: 'power' | 'draw' | 'reverse') {
     const O = this.O; const D = this.D; const r = this.r; const qb = O.on.QB[0]; const off = O.plan.off;
     const qbShare = off === 'Option' ? 0.36 : off === 'Spread' ? 0.2 : off === 'Air Raid' ? 0.15 : 0.07;
-    const c = (!how && r.chance(qbShare)) || !O.on.RB.length ? qb : r.weighted(O.on.RB, (p) => Math.pow(Math.max(10, effAt(p, 'RB')), 2) * (O.on.RB[0] === p ? 2 : 1) * this.touches(p));
+    const fast = how === 'reverse' ? [...O.on.WR].sort((a, b) => b.r.spd - a.r.spd)[0] : undefined;
+    const c = fast ? fast : (!how && r.chance(qbShare)) || !O.on.RB.length ? qb : r.weighted(O.on.RB, (p) => Math.pow(Math.max(10, effAt(p, 'RB')), 2) * (O.on.RB[0] === p ? 2 : 1) * this.touches(p));
     if (!c) return this.passPlay({ pass: 0, rush: 0 }, blitz, false);
     if (this.off !== this.userSide && this.shadow >= 0) u = { run: u.run + (this.shadow === c.id ? -12 : 3) };
     const clk = this.q === 4 && this.lead > 0 ? 1 + O.sk('oc_clock') * 0.05 : 1;
-    let y = r.norm(3.3 + u.run * 0.1 + (blitz ? -0.4 : 0), how === 'power' ? 2 : 3.1) * clk;
-    const burst = clamp(0.085 + u.run * 0.0035 + (c.r.spd - 50) * 0.0014 + (blitz ? 0.03 : 0), 0.02, 0.26) * (how === 'power' ? 0.4 : 1);
+    let y = r.norm((how === 'reverse' ? 1.6 : 3.3) + u.run * 0.1 + (blitz ? -0.4 : 0), how === 'power' ? 2 : how === 'reverse' ? 4.6 : 3.1) * clk;
+    const burst = clamp(0.085 + u.run * 0.0035 + (c.r.spd - 50) * 0.0014 + (blitz ? 0.03 : 0), 0.02, 0.26) * (how === 'power' ? 0.4 : how === 'reverse' ? 2.4 : 1);
     if (r.chance(burst)) y += r.range(4, 12) + (r.chance(0.32 + (c.r.spd - 50) * 0.006) ? r.range(8, 55) : 0);
     y = Math.round(clamp(y, -6, 99)); const tk = this.pickTackler(y > 9 ? 'deep' : 'run'); y = Math.min(y, Math.ceil(100 - this.yl)); y = Math.max(y, -Math.ceil(this.yl));
     this.tire(O, true, [c]); this.tire(D, false, tk ? [tk] : []);
     O.t.agg.runs++; O.t.agg.ry += y; D.t.agg.ory += y; O.box.ra++; O.box.ry += y; this.drive!.yds += y;
     this.st(c, { ra: 1, ry: y }, (y - 3.6) * 0.75); O.on.OL.forEach((p) => this.st(p, r.chance(0.05 * p.r.str / 50) && y > 3 ? { pan: 1 } : {}, (y - 3.6) * 0.16 + (p.ovr - 48) * 0.006));
     D.on.DL.concat(D.on.LB).forEach((p) => this.st(p, {}, (3.6 - y) * 0.09));
-    const nm = name(c); const where = how === 'power' ? 'powers ahead' : how === 'draw' ? 'on the draw' : r.pick(['up the middle', 'off left tackle', 'off right tackle', 'around the left end', 'around the right end', 'on the counter', off === 'Option' && c === qb ? 'on the keeper' : 'on the sweep', off === 'Wing-T' ? 'on the buck sweep' : 'through the B gap']);
+    const nm = name(c); const where = how === 'power' ? 'powers ahead' : how === 'draw' ? 'on the draw' : how === 'reverse' ? 'takes the reverse' : r.pick(['up the middle', 'off left tackle', 'off right tackle', 'around the left end', 'around the right end', 'on the counter', off === 'Option' && c === qb ? 'on the keeper' : 'on the sweep', off === 'Wing-T' ? 'on the buck sweep' : 'through the B gap']);
     const res = this.gain(y);
     if (res === 'td') return this.touchdown(c, `${nm} ${where} for ${y} yard${y === 1 ? '' : 's'}. TOUCHDOWN!`, y, { rtd: 1 });
     if (r.chance(0.014 * (1.3 - c.r.hnd / 170) * (1 - O.sk('oc_ball') * 0.1) * (1 + D.sk('dc_hawk') * 0.1) * (1 + D.plan.aggr * 0.002))) {
@@ -454,6 +469,12 @@ export class GameSim {
     const spot = 100 - this.yl; this.give(to, spot <= 1 ? 20 : clamp(spot + this.r.int(0, 14), 1, 95));
   }
   private safety(text: string) { this.score(1 - this.off, 2); this.log('info', 0, text, true); this.runoff(true); this.endDrive('Safety'); this.kick = { by: this.off, free: true }; if (this.clk <= 0) this.checkAfterScore(); }
+  /** Try to draw the defense offside. It costs five yards when they hold still, and the down is not used up. */
+  private hardCount() {
+    this.O.t.agg.fourth--; this.use('hard'); const ok = this.r.chance(clamp(0.26 + (50 - this.D.dis) * 0.004, 0.1, 0.45)); const s = ok ? this.D : this.O; const y = ok ? Math.min(5, Math.floor((100 - this.yl) / 2)) : Math.min(5, Math.floor(this.yl / 2)); s.box.pen++; s.box.penY += y;
+    this.log('pen', ok ? y : -y, ok ? `They JUMP! Offside, ${s.t.town}. ${y} yards.` : `Nobody moves. Delay of game, ${s.t.town}. ${y} yards.`, ok);
+    this.yl += ok ? y : -y; this.dist += ok ? -y : y; if (this.dist <= 0) { this.dn = 1; this.dist = Math.min(10, 100 - this.yl); this.O.box.fd++; } this.burn(4);
+  }
   private fakePunt() {
     const O = this.O; const r = this.r; this.use('fake'); const c = O.on.RB[0] ?? O.on.K[0]; const ok = r.chance(this.fakeProb()); O.box.t4++; O.t.agg.fourthGo++; O.box.plays++; this.drive!.plays++;
     const y = Math.max(-Math.ceil(this.yl) + 1, Math.min(99 - Math.round(this.yl), ok ? Math.ceil(this.dist) + r.int(0, 14) : Math.ceil(this.dist) - r.int(1, 5)));

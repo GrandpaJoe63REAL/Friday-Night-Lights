@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { BarChart3, BookOpen, Building2, CalendarDays, ClipboardList, Home, Inbox as InboxIcon, Lightbulb, ListOrdered, Menu, Megaphone, MoreHorizontal, Settings, Shirt, Trophy, UserCog, Users } from 'lucide-react';
 import { boot, dropGame, go, kickoff, act, openBox, openPlayer, useUI, type Route } from './store';
 import { me, record } from './engine/core';
-import { openMsgs } from './engine/events';
+import { unfinished } from './engine/todo';
 import { PLAN_PARTS, advance, finishWeek, needsPlan, planLeft, userGame } from './engine/season';
 import type { League, Phase } from './engine/types';
 import { SPRING_WEEKS } from './engine/data';
@@ -66,19 +66,21 @@ export function App() {
   useEffect(() => setMenu(false), [ui.route]);
   if (!ui.ready) return null;
   if (!L) return <><Title />{ui.toast && <div className="toast" role="status">{ui.toast.text}</div>}</>;
-  const t = me(L); const inbox = openMsgs(L).length; const at = PHASES.findIndex(([p]) => p === L.phase); const route = ui.route === 'game' && !ui.live ? 'home' : ui.route;
+  const t = me(L); const todo = unfinished(L); const at = PHASES.findIndex(([p]) => p === L.phase); const route = ui.route === 'game' && !ui.live ? 'home' : ui.route;
   // A new coach meets the everyday screens first. The record books wait until week 2, or a click on "More".
   const fold = learning(L) && !more && L.career.seasons === 0 && L.week < 2 && ['PRESEASON', 'REGULAR'].includes(L.phase) && !LATER_NAV.includes(route);
   const Screen = { home: HomeScreen, inbox: InboxScreen, roster: RosterScreen, depth: DepthScreen, gameplan: GamePlanScreen, recruiting: RecruitingScreen, staff: StaffScreen, program: ProgramScreen, school: SchoolScreen, schedule: ScheduleScreen, standings: StandingsScreen, stats: StatsScreen, history: HistoryScreen, team: TeamScreen, game: GameScreen, options: OptionsScreen, tips: TipsScreen }[route];
+  const left = (r: Route) => todo.filter((x) => x.route === r).length;
   return (
     <div className="shell" style={{ '--team': t.c1, '--team2': t.c2 } as CSSProperties}>
       {menu && <div className="veil" style={{ zIndex: 45 }} onClick={() => setMenu(false)} />}
       <aside className={`side${menu ? ' open' : ''}`}>
         <div className="id"><Badge t={t} s={46} /><div><b>{t.town} {t.mascot}</b><span>Coach {L.coachName.split(' ').slice(-1)[0]}, {record(t)}</span></div>{L.coach && <Portrait look={L.coach.look} s={44} c={t.c1} c2={t.c2} />}</div>
-        <nav aria-label="Main">{NAV.map((x, i) => x && fold && LATER_NAV.includes(x[0]) ? null : x ? <button key={x[0]} data-r={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{x[0] === 'inbox' && inbox > 0 && <span className="pill p">{inbox}</span>}{x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}{fold && <button onClick={() => setMore(true)}><MoreHorizontal size={18} />More screens</button>}</nav>
+        {todo.length > 0 ? <section className="todo" aria-label="Still to do"><h2>Still to do<span>{todo.length}</span></h2><ul>{todo.map((x) => <li key={x.text}><button onClick={() => { setMenu(false); go(x.route); }}>{x.text}</button></li>)}</ul></section> : <p className="todo ok">All caught up</p>}
+        <nav aria-label="Main">{NAV.map((x, i) => x && fold && LATER_NAV.includes(x[0]) ? null : x ? <button key={x[0]} data-r={x[0]} aria-current={route === x[0] ? 'page' : undefined} onClick={() => go(x[0])}>{(() => { const I = x[0] === 'roster' ? Shirt : x[2]; return <I size={18} />; })()}{x[1]}{left(x[0]) > 0 ? <span className="due" aria-label={`${left(x[0])} to do`}>{left(x[0])}</span> : x[0] === 'recruiting' && L.ap > 0 && L.phase !== 'WRAPUP' && L.phase !== 'SUMMER' && <span className="pill" style={{ color: '#123725', background: '#dfeee2', borderColor: 'transparent' }} title="Attention points left">{L.ap}</span>}</button> : <div key={i} className="sep" />)}{fold && <button onClick={() => setMore(true)}><MoreHorizontal size={18} />More screens</button>}</nav>
       </aside>
       <main>
-        <div className="top"><button className="btn mob" aria-label="Menu" onClick={() => setMenu(true)}><Menu size={18} /></button><b className="n" style={{ fontSize: 20 }}>{L.year}</b>
+        <div className="top"><button className="btn mob" aria-label={`Menu${todo.length ? `, ${todo.length} things to do` : ''}`} onClick={() => setMenu(true)}><Menu size={18} />{todo.length > 0 && <span className="due">{todo.length}</span>}</button><b className="n" style={{ fontSize: 20 }}>{L.year}</b>
           <div className="phase">{PHASES.map(([p, l], i) => <span key={p} className={i === at ? 'on' : i < at ? 'past' : ''}>{l}{i === at && (p === 'REGULAR' || p === 'PLAYOFFS') ? `, week ${L.week}` : i === at && p === 'SPRING' ? `, week ${L.springWeek}` : ''}</span>)}</div>
           <div className="go">{!ui.saveOk && <span className="warn sm">Not saving here. Copy your save in Options.</span>}<PlayButton L={L} live={!!ui.live && !ui.live.done} /></div>
         </div>

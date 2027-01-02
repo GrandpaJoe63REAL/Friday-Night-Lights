@@ -51,7 +51,7 @@ export interface Prospect extends Player {
   classYear: number;
 }
 
-export type StaffRole = 'HC' | 'OC' | 'DC' | 'ST' | 'SC' | 'AA';
+export type StaffRole = 'HC' | 'OC' | 'DC' | 'ST' | 'SC' | 'AA' | 'FA';
 export interface Staff {
   id: number; first: string; last: string; role: StaffRole; arch: string; age: number;
   lvl: number; xp: number; pts: number; skills: Record<string, number>;

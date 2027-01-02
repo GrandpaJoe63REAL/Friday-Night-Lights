@@ -1,19 +1,20 @@
 import { useState, type CSSProperties } from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { CONFS, LEVELS, SPRING_WEEKS } from '../engine/data';
-import { canPlay, facAvg, me, money, name, programLevel, record, roster, staffSlots, status, statLine, tname } from '../engine/core';
+import { canPlay, facAvg, me, money, name, programLevel, record, roster, status, statLine, tname } from '../engine/core';
 import { teamRatings } from '../engine/depth';
 import { openMsgs } from '../engine/events';
-import { CAMPS, acceptTransfer, goalStatus, needsPlan, nextGame, odds, oppOf, planLeft, rankOf, runCamp, setCaptains, standings, takeJob } from '../engine/season';
+import { CAMPS, acceptTransfer, goalStatus, needsPlan, nextGame, odds, oppOf, rankOf, runCamp, setCaptains, standings, takeJob } from '../engine/season';
 import { signees } from '../engine/recruit';
 import type { League } from '../engine/types';
 import { prepLeft, staffPrep } from '../engine/help';
-import { act, go, kickoff, useLeague, useUI, type Route } from '../store';
+import { tasks } from '../engine/todo';
+import { act, go, kickoff, useLeague, useUI } from '../store';
 import { Badge, Meter, Ovr, Page, Panel, PLink, Stat, Table, TLink, moodColor } from '../ui/kit';
 import { MsgCard } from './Inbox';
 import { Offers } from './League';
 
-const Todo = ({ items }: { items: [boolean, string, Route][] }) => <ul className="list">{items.map(([d, s, r]) => <li key={s} className="check">{d ? <CheckCircle2 size={18} color="var(--good)" /> : <Circle size={18} color="var(--pylon)" />}<button className="link" style={{ fontWeight: d ? 400 : 600 }} onClick={() => go(r)}>{s}</button></li>)}</ul>;
+const Todo = ({ L }: { L: League }) => <ul className="list">{tasks(L).map((x) => <li key={x.text} className="check">{x.done ? <CheckCircle2 size={18} color="var(--good)" /> : <Circle size={18} color="var(--pylon)" />}<button className="link" style={{ fontWeight: x.done ? 400 : 600 }} onClick={() => go(x.route)}>{x.text}{x.extra && !x.done ? ' (optional)' : ''}</button></li>)}</ul>;
 const NewsPanel = ({ L }: { L: League }) => <Panel title="Around town"><ul className="list">{L.news.slice(0, 9).map((n, i) => <li key={i} className={n.mine ? 'b' : ''} style={{ fontWeight: n.mine ? 500 : 400 }}>{n.text} <span className="sm dim nw">{n.week ? `Wk ${n.week}` : n.year}</span></li>)}</ul></Panel>;
 export const Goals = ({ L }: { L: League }) => <Panel title="What they expect"><ul className="list">{(L.wrap?.goals ?? L.goals).map((g) => { const s = L.wrap ? { done: !!g.done, value: g.value ?? '' } : goalStatus(L, g); return <li key={g.id} className="check">{s.done ? <CheckCircle2 size={18} color="var(--good)" /> : <Circle size={18} />}<span style={{ flex: 1 }}>{g.text}<br /><span className="sm dim">{g.who}</span></span><b className="n">{s.value}</b></li>; })}</ul>
   <div className="gap" style={{ marginTop: 12 }}><Meter label="Booster morale" v={me(L).boosters} color={moodColor(me(L).boosters)} /><Meter label="Job security" v={L.trust} color={moodColor(L.trust)} /></div></Panel>;
@@ -32,7 +33,7 @@ function Week({ L }: { L: League }) {
     {open.length > 0 && <MsgCard m={open[0]} />}
     <div className="g3">
       <div className="stack">
-        <Panel title="This week"><Todo items={[[open.length === 0, open.length ? `Answer ${open.length} message${open.length > 1 ? 's' : ''}` : 'Inbox is clear', 'inbox'], [L.ap < 2, L.ap >= 2 ? `Spend ${L.ap} attention points on recruits` : 'Recruiting is done for the week', 'recruiting'], [L.plan.focus.length === 3, L.plan.focus.length === 3 ? 'Practice focus is set' : `Pick ${3 - L.plan.focus.length} practice focus player${L.plan.focus.length === 2 ? '' : 's'}`, 'gameplan'], ...(now ? [[planLeft(L).length === 0, planLeft(L).length ? `Set this week's game plan (${planLeft(L).length} left)` : 'Game plan is set', 'gameplan'] as [boolean, string, Route]] : []), [t.staff.every((s) => !s.pts), t.staff.some((s) => s.pts) ? 'Spend coaching skill points' : 'Coaching skills are up to date', 'staff']]} /></Panel>
+        <Panel title="This week"><Todo L={L} /></Panel>
         <Panel title={<>Availability<button className="link" onClick={() => go('depth')}>Depth chart</button></>}>{out.length || risk.length ? <ul className="list">{out.sort((a, b) => b.ovr - a.ovr).slice(0, 7).map((p) => <li key={p.id} className="row"><Ovr v={p.ovr} /><span style={{ flex: 1 }}><PLink p={p} /> <span className="dim">{p.pos}</span><br /><span className="sm bad">{status(p)}</span></span></li>)}{risk.slice(0, 4).map((p) => <li key={p.id} className="row"><Ovr v={p.ovr} /><span style={{ flex: 1 }}><PLink p={p} /> <span className="dim">{p.pos}</span><br /><span className="sm warn">Worn down: {Math.round(p.fatigue)}% fatigue</span></span></li>)}</ul> : <p className="dim">Everybody is healthy, eligible and fresh.</p>}</Panel>
       </div>
       <div className="stack"><Goals L={L} />{best.length > 0 && <Panel title="Best graded players"><ul className="list">{best.map((p) => <li key={p.id} className="row"><b className="n" style={{ fontSize: 20, width: 30 }}>{Math.round(p.gSum / p.gN)}</b><span style={{ flex: 1 }}><PLink p={p} /> <span className="dim">{p.pos}</span><br /><span className="sm dim">{statLine(p.st, p.pos)}</span></span></li>)}</ul></Panel>}</div>
@@ -49,7 +50,7 @@ function Camp({ L }: { L: League }) {
     <div className="g21"><div className="stack">
       <Panel mark="camp" title={L.campDone ? 'Camp stories' : 'Choose what camp is about'}>{L.campDone ? <ul className="list">{(story.length ? story : L.news.filter((n) => n.year === L.year && n.week === 0 && n.mine).map((n) => n.text)).map((s) => <li key={s}>{s}</li>)}</ul> : <div className="opts" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))' }}>{(Object.keys(CAMPS) as (keyof typeof CAMPS)[]).map((k) => <button className="opt" key={k} onClick={() => act((l) => { setStory(runCamp(l, k)); })}><b>{CAMPS[k].name}</b><span>{CAMPS[k].desc}</span></button>)}</div>}</Panel>
       <Panel mark="captains" title={`Captains (${caps.length} of 3)`}><p className="dim sm">Captains steady the team on game day. Pick your best leaders.</p><div className="opts" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', marginTop: 8 }}>{lead.map((p) => <button key={p.id} className={`opt${p.captain ? ' on' : ''}`} aria-pressed={!!p.captain} disabled={!p.captain && caps.length >= 3} onClick={() => act((l) => setCaptains(l, p.captain ? caps.filter((x) => x !== p.id) : [...caps, p.id]))}><b>{name(p)}</b><span>{p.pos}, {p.ovr} OVR. Leadership {p.r.lea}</span></button>)}</div></Panel></div>
-      <div className="stack"><Panel title="Before week 1"><Todo items={[[L.campDone, 'Run camp', 'home'], [caps.length === 3, 'Name three captains', 'home'], [Object.keys(t.depth).length > 0, 'Look over the depth chart (optional)', 'depth'], [(t.fam[t.plan.off] ?? 0) > 60, 'Check your schemes', 'gameplan'], [t.staff.every((s) => !s.pts), 'Spend coaching skill points', 'staff']]} /></Panel><Goals L={L} /></div></div>
+      <div className="stack"><Panel title="Before week 1"><Todo L={L} /></Panel><Goals L={L} /></div></div>
   </Page>;
 }
 
@@ -66,10 +67,10 @@ function Wrap({ L }: { L: League }) {
 }
 
 function Spring({ L }: { L: League }) {
-  const t = me(L); const open = openMsgs(L); const missing = staffSlots(L).filter((r) => !t.staff.some((s) => s.role === r)); const exp = t.staff.filter((s) => s.role !== 'HC' && s.years <= 0); const sg = signees(L);
+  const t = me(L); const open = openMsgs(L); const sg = signees(L);
   return <Page title={`Spring, week ${L.springWeek} of ${SPRING_WEEKS}`} sub="Seniors have graduated. Fix the staff, spend the budget and close on the eighth graders before enrollment day." side={<div className="stats"><Stat v={money(t.cash)} l="Budget" cls={t.cash < 0 ? 'bad' : ''} /><Stat v={L.ap} l="Attention points" /><Stat v={sg.length} l="Commits" /></div>}>
     {open.map((m) => <MsgCard key={m.id} m={m} />)}
-    <div className="g3"><Panel title="Spring checklist"><Todo items={[[!exp.length, exp.length ? `Re-sign ${exp.length} assistant${exp.length > 1 ? 's' : ''} or lose them` : 'Staff commitments are settled', 'staff'], [!missing.length, missing.length ? `Hire: ${missing.join(', ')}` : 'Every staff job is filled', 'staff'], [L.fundraised, 'Run the fundraising drive', 'program'], [t.cash < 9000, 'Invest in facilities and equipment', 'program'], [L.ap < 2, L.ap >= 2 ? `Spend ${L.ap} attention points` : 'Recruiting is done for the week', 'recruiting']]} /></Panel>
+    <div className="g3"><Panel title="Spring checklist"><Todo L={L} /></Panel>
       <Panel title="Transfers asking in">{L.portal.length ? <ul className="list">{L.portal.map((x) => { const p = L.players[x.pid]; return p && <li key={x.pid} className="row"><Ovr v={p.ovr} /><span style={{ flex: 1 }}><PLink p={p} /> <span className="dim">{p.pos}, from {L.teams[p.tid].town}</span><br /><span className="sm dim">{x.why} GPA {p.gpa.toFixed(2)}</span></span><button className="btn s" onClick={() => act((l) => acceptTransfer(l, x.pid))}>Accept</button></li>; })}</ul> : <p className="dim">Nobody is asking right now. Winning programs hear from more families.</p>}</Panel>
       <NewsPanel L={L} /></div>
   </Page>;

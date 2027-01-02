@@ -31,6 +31,7 @@ export function newLeague(o: { seed: number; coach: string; arch: string; mode: 
     if (o.mode === 'standard') { t.cash = Math.max(t.cash, 16000); FAC_KEYS.forEach((k) => (t.fac[k] = Math.min(t.fac[k], 4))); }
     t.elo = 1500 + (t.prestige - 50) * 7; populate(L, r);
     t.staff = t.staff.filter((s) => (o.mode === 'powerhouse' ? s.role !== 'HC' : ['OC', 'DC', 'ST'].includes(s.role)));
+    t.staff.push(makeStaff(r, L.nextId++, 'FA', o.mode === 'powerhouse' ? 65 : 12)); // a first-year volunteer
     t.staff.unshift(headCoach(L, r, o.arch)); if (o.mode === 'underdog') t.staff.forEach((s) => { if (s.role !== 'HC') { s.teach = Math.min(s.teach, 50); s.pay = staffPay(s); } });
     L.prospects = [...makeProspects(L, r, L.year + 1, 8), ...makeProspects(L, r, L.year + 2, 7)];
     restockMarket(L, r); startYear(L, r);
@@ -45,7 +46,11 @@ function headCoach(L: League, r: Rng, arch: string): Staff {
 function restockMarket(L: League, r: Rng) {
   L.market = []; const q = me(L).prestige;
   for (const role of ['OC', 'DC', 'ST', 'SC', 'AA'] as const) for (let i = 0; i < 4; i++) L.market.push(makeStaff(r, L.nextId++, role, clamp(q + r.norm(4, 18), 5, 99)));
+  stockStudents(L, r);
 }
+/** Students who want the film job. Any school can get a sharp one. Also called for saves made before the job existed. */
+export function stockStudents(L: League, r: Rng) { for (let i = 0; i < 5; i++) L.market.push(makeStaff(r, L.nextId++, 'FA', clamp(r.range(10, 75) + me(L).prestige * 0.25, 5, 99))); }
+export function updateSave(L: League) { if (!L.market.some((x) => x.role === 'FA')) rnd(L, (r) => stockStudents(L, r)); return L; }
 
 // ---------- weekly game plan ----------
 export const PLAN_PARTS: [PlanPart, string][] = [['attack', 'How you attack'], ['stop', 'What to take away'], ['practice', 'Practice'], ['load', 'Workload']];
@@ -291,7 +296,8 @@ export function startSpring(L: League) {
     const inc: [string, number][] = [['District budget', 13000 + +t.size[0] * 3400], ['Booster club', Math.round((t.boosters * (110 + t.prestige)) * (1 + skill(t, 'hc_town') * 0.08) / 100) * 100], ['Staff stipends', -payroll(t)]]; inc.forEach(([text, amt]) => { t.cash += amt; L.budgetLog.unshift({ year: L.year, text, amt }); });
     // staff carousel
     for (const s of t.staff) { if (s.role === 'HC') continue; s.years--; s.age++; }
-    const hot = t.staff.filter((s) => s.role !== 'HC' && s.lvl >= 3 && s.years > 0).sort((a, b) => b.lvl - a.lvl)[0];
+    const grad = t.staff.find((s) => s.role === 'FA' && s.years <= 0); if (grad) { t.staff = t.staff.filter((s) => s !== grad); addNews(L, `Student GM ${name(grad)} graduates. ${t.town} needs a new one.`, true); }
+    const hot = t.staff.filter((s) => s.role !== 'HC' && s.role !== 'FA' && s.lvl >= 3 && s.years > 0).sort((a, b) => b.lvl - a.lvl)[0];
     if (hot && r.chance(0.18 + winPct(t) * 0.4)) { const to = r.pick(L.teams.filter((x) => x.tid !== L.user && x.conf >= 0 && x.prestige > 45)); const raise = Math.round((hot.pay * r.range(0.25, 0.5)) / 100) * 100; pushMsg(L, { from: 'Job market', title: `${tname(to)} want ${name(hot)}`, body: `Your ${hot.role} (level ${hot.lvl}) has an offer from ${tname(to)}.`, kind: 'poach', tid: to.tid, data: { sid: hot.id, raise }, options: [{ id: 'match', label: `Give a $${raise.toLocaleString()} raise`, detail: 'He stays.' }, { id: 'talk', label: 'Sell him on the program', detail: 'Depends on your prestige and job security.' }, { id: 'go', label: 'Let him go', detail: 'You will need a new coach.' }] }); }
     for (const x of L.teams) if (x.tid !== L.user) {
       if (x.conf >= 0 && winPct(x) < 0.25 && r.chance(0.3)) { x.staff = []; fillStaff(L, r, x); x.pers = { aggr: r.next(), recruit: r.next(), develop: r.next(), discipline: r.next() }; addNews(L, `${tname(x)} hire ${name(x.staff[0])} as head coach.`); }
@@ -315,10 +321,10 @@ export function acceptTransfer(L: League, pid: number) {
   const x = L.portal.find((y) => y.pid === pid); const p = L.players[pid]; if (!x || !p) return; L.teams[p.tid].roster = L.teams[p.tid].roster.filter((id) => id !== pid); p.tid = L.user; me(L).roster.push(pid); p.morale = 74; rnd(L, (r) => giveNumber(L, p, r)); L.portal = L.portal.filter((y) => y !== x); addNews(L, `${name(p)} (${p.pos}, ${p.ovr}) transfers in to ${me(L).town}.`, true);
 }
 export function hire(L: League, id: number): string {
-  const s = L.market.find((x) => x.id === id); const t = me(L); if (!s) return ''; if (t.staff.some((x) => x.role === s.role)) return `Release your current ${s.role} first.`; if (t.cash < s.pay * 0.25) return 'You cannot cover the signing stipend.'; const fee = Math.round(s.pay * 0.25); t.cash -= fee; L.budgetLog.unshift({ year: L.year, text: `Signed ${name(s)}`, amt: -fee }); s.years = 3; t.staff.push(s); L.market = L.market.filter((x) => x !== s); addNews(L, `${t.town} hires ${name(s)} (${s.arch}) as ${s.role}.`, true); return `${name(s)} joins the staff.`;
+  const s = L.market.find((x) => x.id === id); const t = me(L); if (!s) return ''; if (t.staff.some((x) => x.role === s.role)) return `Release your current ${s.role === 'FA' ? 'Student GM' : s.role} first.`; if (t.cash < s.pay * 0.25) return 'You cannot cover the signing stipend.'; const fee = Math.round(s.pay * 0.25); t.cash -= fee; L.budgetLog.unshift({ year: L.year, text: `Signed ${name(s)}`, amt: -fee }); if (s.role !== 'FA') s.years = 3; t.staff.push(s); L.market = L.market.filter((x) => x !== s); addNews(L, `${t.town} hires ${name(s)} (${s.arch}) as ${s.role === 'FA' ? 'Student GM' : s.role}.`, true); return `${name(s)} joins the staff.`;
 }
-export function resign(L: League, id: number): string { const s = me(L).staff.find((x) => x.id === id); if (!s) return ''; s.pay = Math.max(s.pay, staffPay(s)); s.years = 3; return `${name(s)} commits to three more years at $${s.pay.toLocaleString()}.`; }
-export function release(L: League, id: number) { const t = me(L); const s = t.staff.find((x) => x.id === id); if (!s || s.role === 'HC') return; t.staff = t.staff.filter((x) => x !== s); if (s.years > 0) { const f = Math.round(s.pay * 0.3); t.cash -= f; L.budgetLog.unshift({ year: L.year, text: `Released ${name(s)}`, amt: -f }); } }
+export function resign(L: League, id: number): string { const s = me(L).staff.find((x) => x.id === id); if (!s || s.role === 'FA') return ''; s.pay = Math.max(s.pay, staffPay(s)); s.years = 3; return `${name(s)} commits to three more years at $${s.pay.toLocaleString()}.`; }
+export function release(L: League, id: number) { const t = me(L); const s = t.staff.find((x) => x.id === id); if (!s || s.role === 'HC') return; t.staff = t.staff.filter((x) => x !== s); if (s.years > 0 && s.role !== 'FA') { const f = Math.round(s.pay * 0.3); t.cash -= f; L.budgetLog.unshift({ year: L.year, text: `Released ${name(s)}`, amt: -f }); } }
 export function upgrade(L: League, k: (typeof FAC_KEYS)[number], cap: number): string { const t = me(L); const c = facCost(t.fac[k]); if (t.fac[k] >= cap) return 'Your program level caps this facility.'; if (t.cash < c) return 'Not enough money.'; t.cash -= c; t.fac[k]++; L.budgetLog.unshift({ year: L.year, text: `Upgraded ${k} to level ${t.fac[k]}`, amt: -c }); return 'Upgrade complete.'; }
 export const EQUIP = [{ n: 'Hand-me-downs', c: 0 }, { n: 'Reconditioned', c: 2500 }, { n: 'New', c: 6500 }, { n: 'Top of the line', c: 12000 }];
 export function buyEquip(L: League, lvl: number): string { const t = me(L); const c = EQUIP[lvl].c; if (lvl <= t.equip) return ''; if (t.cash < c) return 'Not enough money.'; t.cash -= c; t.equip = lvl; L.budgetLog.unshift({ year: L.year, text: `${EQUIP[lvl].n} equipment`, amt: -c }); return `${EQUIP[lvl].n} equipment ordered.`; }

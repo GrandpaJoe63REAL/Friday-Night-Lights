@@ -57,7 +57,8 @@ export function skill(t: Team, id: string): number {
   for (const s of t.staff) if (s.skills[id]) return s.skills[id];
   return 0;
 }
-export const teach = (t: Team) => t.staff.length ? t.staff.reduce((a, s) => a + s.teach, 0) / t.staff.length : 35;
+/** How well the coaches teach. The Student GM watches film and does not coach, so they never count here. */
+export const teach = (t: Team) => { const c = t.staff.filter((s) => s.role !== 'FA'); return c.length ? c.reduce((a, s) => a + s.teach, 0) / c.length : 35; };
 export function canLearn(s: Staff, id: string): boolean {
   const list = SKILLS[s.role]; const i = list.findIndex((k) => k.id === id);
   if (i < 0 || s.pts < 1 || (s.skills[id] ?? 0) >= MAX_RANK) return false;
@@ -66,7 +67,7 @@ export function canLearn(s: Staff, id: string): boolean {
 export function learn(s: Staff, id: string): boolean { if (!canLearn(s, id)) return false; s.skills[id] = (s.skills[id] ?? 0) + 1; s.pts--; return true; }
 export function addStaffXp(s: Staff, n: number): boolean {
   s.xp += n; let up = false;
-  while (s.xp >= s.lvl * 100) { s.xp -= s.lvl * 100; s.lvl++; s.pts++; s.teach = clamp(s.teach + 1.5, 0, 95); up = true; }
+  while (s.xp >= s.lvl * 100) { s.xp -= s.lvl * 100; s.lvl++; s.pts++; s.teach = clamp(s.teach + (s.role === 'FA' ? 5 : 1.5), 0, 95); up = true; }
   return up;
 }
 /** Non-player staff and AI staff spend their points at random, leaning toward their archetype. */
@@ -85,7 +86,7 @@ export const facAvg = (t: Team) => Object.values(t.fac).reduce((a, b) => a + b, 
 export const facCost = (lvl: number) => Math.round((3500 * Math.pow(lvl + 1, 1.35)) / 500) * 500;
 export const payroll = (t: Team) => t.staff.reduce((a, s) => a + s.pay, 0);
 export const money = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
-export const staffSlots = (L: League): StaffRole[] => { const l = programLevel(L); return ['OC', 'DC', 'ST', ...(l >= 2 ? ['SC'] : []), ...(l >= 3 ? ['AA'] : [])] as StaffRole[]; };
+export const staffSlots = (L: League): StaffRole[] => { const l = programLevel(L); return ['OC', 'DC', 'ST', ...(l >= 2 ? ['SC'] : []), ...(l >= 3 ? ['AA'] : []), 'FA'] as StaffRole[]; };
 export const weeklyAp = (L: League) => Math.round(10 + me(L).prestige / 20 + (programLevel(L) >= 6 ? 3 : 0) + (L.phase === 'SPRING' ? 5 : 0) - L.strikes * 2);
 
 export function addStats(a: Stats, b: Stats) { for (const k in b) { const key = k as StatKey; a[key] = (a[key] ?? 0) + (b[key] ?? 0); } }
